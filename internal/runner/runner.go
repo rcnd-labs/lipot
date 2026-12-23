@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"sync/atomic"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/rcnd-labs/lipot/internal/repository/store/sqlite"
 	"github.com/rcnd-labs/lipot/internal/server/api"
 	"github.com/rcnd-labs/lipot/internal/server/httpx"
+	"github.com/rcnd-labs/lipot/internal/service/auth"
 	"github.com/rcnd-labs/lipot/internal/service/entries"
 	"github.com/rcnd-labs/lipot/internal/service/settings"
 )
@@ -29,6 +29,8 @@ type Runner struct {
 	Version  string // /healthz 에 싣는 실행 파일의 버전
 
 	entries        store.EntryStore
+	tokens         store.TokenStore
+	auth           *auth.Authenticator
 	service, admin *httpx.Server
 	shuttingDown   atomic.Bool
 }
@@ -50,15 +52,17 @@ func (r *Runner) Prepare(ctx context.Context, _ *apps.BaseAppConf) error {
 	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("설정: %w", err))
 	}
-	// 인증이 없는 동안에는 이 장비에서만 접속할 수 있게 한다.
-	if err := requireLoopback(first.Server); err != nil {
-		return apps.NewExitError(apps.ExitCodeFail, err)
-	}
 	r.Settings = settings.New(first, reload)
 	report(ctx, "설정을 읽었다", first)
 
 	if r.entries, err = sqlite.OpenEntry(ctx, first.Store.Entry.Path); err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("항목 저장소: %w", err))
+	}
+	if r.tokens, err = sqlite.OpenToken(ctx, first.Store.Token.Path); err != nil {
+		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("Token 저장소: %w", err))
+	}
+	if r.auth, err = auth.New(ctx, r.tokens, r.Settings, clocks.SystemClock().Now()); err != nil {
+		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("Token 적재: %w", err))
 	}
 	return nil
 }
@@ -78,23 +82,12 @@ func report(ctx context.Context, message string, s *model.Snapshot) {
 	}
 }
 
-// requireLoopback 은 두 포트의 주소가 루프백인지 확인한다.
-func requireLoopback(s model.ServerSettings) error {
-	for _, listen := range []string{s.Listen, s.AdminListen} {
-		host, _, err := net.SplitHostPort(listen)
-		if ip := net.ParseIP(host); err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
-			return fmt.Errorf("인증 기능이 아직 없어 루프백 주소로만 열 수 있다 (예: 127.0.0.1:8080), 설정값 %q", listen)
-		}
-	}
-	return nil
-}
-
 // check 는 요청을 처리할 수 있는 상태인지 확인한다.
 func (r *Runner) check(ctx context.Context) error {
 	if r.shuttingDown.Load() {
 		return errors.New("shutting down")
 	}
-	return r.entries.Ping(ctx)
+	return errors.Join(r.entries.Ping(ctx), r.tokens.Ping(ctx))
 }
 
 // handlers 는 서비스 포트와 admin 포트의 핸들러를 조립한다.
@@ -104,9 +97,11 @@ func (r *Runner) handlers(clk clocks.Clock) (service, admin http.Handler) {
 	}, r.check)
 
 	serviceMux, adminMux := http.NewServeMux(), http.NewServeMux()
-	serviceMux.HandleFunc("GET /healthz", health)
-	adminMux.HandleFunc("GET /healthz", health)
-	api.Register(serviceMux, entries.New(r.entries, r.Settings))
+	serviceMux.HandleFunc("GET /healthz", httpx.Named("CheckHealth", health))
+	adminMux.HandleFunc("GET /healthz", httpx.Named("CheckHealth", health))
+	httpx.RegisterAuth(serviceMux, r.auth, model.TokenService)
+	httpx.RegisterAuth(adminMux, r.auth, model.TokenAdmin)
+	api.Register(serviceMux, entries.New(r.entries, r.Settings), httpx.Require(r.auth, auth.GroupService))
 	return httpx.Wrap(clk, serviceMux), httpx.Wrap(clk, adminMux)
 }
 
@@ -125,7 +120,6 @@ func (r *Runner) Run(ctx context.Context) error {
 		return apps.NewExitError(apps.ExitCodeFail, err)
 	}
 	logs.InfoContext(ctx, "요청을 받는다", logs.Any("listen", r.service.Addr()), logs.Any("admin_listen", r.admin.Addr()))
-	logs.WarnContext(ctx, "인증 기능이 아직 없다. 개발용으로만 쓴다")
 	return nil
 }
 
@@ -143,6 +137,11 @@ func (r *Runner) Finalize(ctx context.Context) {
 	if r.entries != nil {
 		if err := r.entries.Close(); err != nil {
 			logs.ErrorContext(ctx, "항목 저장소 닫기", logs.Any("error", err.Error()))
+		}
+	}
+	if r.tokens != nil {
+		if err := r.tokens.Close(); err != nil {
+			logs.ErrorContext(ctx, "Token 저장소 닫기", logs.Any("error", err.Error()))
 		}
 	}
 	logs.InfoContext(ctx, "종료한다")

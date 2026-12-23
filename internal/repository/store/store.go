@@ -36,12 +36,17 @@ type EntryStore interface {
 }
 
 // TokenStore 는 Token 저장소이다.
+// Get 과 Revoke 는 없는 Token 이면 model.ErrTokenNotFound 이다. Get 은 상태와 만료에 상관없이 돌려준다.
+// ListApps 는 service Token 을 App ID 순으로, includeInactive 가 아니면 유효한 것만 돌려준다.
+// LoadActive 는 원래 만료시각 전의 active·replaced 를, PurgeExpired 는 원래 만료시각이 olderThan 이전인 것을 다룬다.
 type TokenStore interface {
 	// Issue 는 기존 Token 의 교체·폐기와 max_apps 확인을 발급과 한 번에 처리한다.
 	Issue(ctx context.Context, req model.IssueRequest) (model.IssueResult, error)
 	Get(ctx context.Context, token string) (model.TokenRecord, error)
 	Revoke(ctx context.Context, token string, now time.Time) error
-	RevokeApp(ctx context.Context, kind model.TokenKind, serviceID, appID string, now time.Time) (model.TokenRecord, error)
+	// RevokeApp 은 App ID 의 아직 쓸 수 있는 Token(교체 유예 중인 것 포함)을 모두 폐기하고 돌려준다.
+	// 없으면 model.ErrAppNotFound 이다.
+	RevokeApp(ctx context.Context, kind model.TokenKind, serviceID, appID string, now time.Time) ([]model.TokenRecord, error)
 	ListApps(ctx context.Context, serviceID string, includeInactive bool, now time.Time) ([]model.TokenRecord, error)
 	LoadActive(ctx context.Context, now time.Time) ([]model.TokenRecord, error)
 	PurgeExpired(ctx context.Context, olderThan time.Time, limit int) (int, error)

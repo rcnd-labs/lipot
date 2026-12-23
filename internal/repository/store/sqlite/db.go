@@ -24,8 +24,17 @@ import (
 // 커넥션 풀마다 준비해 두고 재사용하는 쿼리의 상한. 목록 조회는 조건에 따라 SQL 이 달라진다.
 const stmtCacheSize = 64
 
-//go:embed migrations/*.sql
-var migrationFiles embed.FS
+//go:embed migrations
+var migrationRoot embed.FS
+
+// migrationsFor 는 저장소 하나의 마이그레이션 파일이다.
+func migrationsFor(name string) fs.FS {
+	sub, err := fs.Sub(migrationRoot, "migrations/"+name)
+	if err != nil {
+		panic(err) // 이름이 고정 값이라 일어나지 않는다
+	}
+	return sub
+}
 
 // pools 는 DB 파일 하나의 쓰기 커넥션(1개)과 읽기 커넥션 풀이다.
 type pools struct{ w, r *dbs.DB }
@@ -91,7 +100,7 @@ type versionRow struct {
 // migrate 는 PRAGMA user_version 보다 큰 번호의 파일을 차례로 적용한다.
 // DB 의 번호가 실행 파일이 아는 것보다 높으면 오류이다.
 func migrate(ctx context.Context, db *dbs.DB, files fs.FS) error {
-	names, err := fs.Glob(files, "migrations/*.sql") // 이름 순
+	names, err := fs.Glob(files, "*.sql") // 이름 순
 	if err != nil || len(names) == 0 {
 		return fmt.Errorf("sqlite: no migrations: %w", err)
 	}
