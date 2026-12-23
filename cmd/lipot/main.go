@@ -18,6 +18,7 @@ var (
 
 func main() {
 	r := runner.New()
+	r.Version = version
 	opts := append(runner.Options(),
 		apps.WithVersion(version, build),
 		apps.WithPreparer(r.Prepare),

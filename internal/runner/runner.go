@@ -3,19 +3,34 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"sync/atomic"
 
 	"github.com/rcnd-labs/rcnd-go/apps"
+	"github.com/rcnd-labs/rcnd-go/clocks"
 	"github.com/rcnd-labs/rcnd-go/logs"
 
 	"github.com/rcnd-labs/lipot/internal/base/config"
 	"github.com/rcnd-labs/lipot/internal/base/model"
+	"github.com/rcnd-labs/lipot/internal/repository/store"
+	"github.com/rcnd-labs/lipot/internal/repository/store/sqlite"
+	"github.com/rcnd-labs/lipot/internal/server/api"
+	"github.com/rcnd-labs/lipot/internal/server/httpx"
+	"github.com/rcnd-labs/lipot/internal/service/entries"
 	"github.com/rcnd-labs/lipot/internal/service/settings"
 )
 
 // Runner 는 lipot 서버이다.
 type Runner struct {
 	Settings *settings.Manager
+	Version  string // /healthz 에 싣는 실행 파일의 버전
+
+	entries        store.EntryStore
+	service, admin *httpx.Server
+	shuttingDown   atomic.Bool
 }
 
 func New() *Runner { return &Runner{} }
@@ -35,8 +50,16 @@ func (r *Runner) Prepare(ctx context.Context, _ *apps.BaseAppConf) error {
 	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("설정: %w", err))
 	}
+	// 인증이 없는 동안에는 이 장비에서만 접속할 수 있게 한다.
+	if err := requireLoopback(first.Server); err != nil {
+		return apps.NewExitError(apps.ExitCodeFail, err)
+	}
 	r.Settings = settings.New(first, reload)
 	report(ctx, "설정을 읽었다", first)
+
+	if r.entries, err = sqlite.OpenEntry(ctx, first.Store.Entry.Path); err != nil {
+		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("항목 저장소: %w", err))
+	}
 	return nil
 }
 
@@ -55,8 +78,72 @@ func report(ctx context.Context, message string, s *model.Snapshot) {
 	}
 }
 
-// Run 은 서버를 시작한다. HTTP 서버와 저장소는 아직 없다.
-func (r *Runner) Run(context.Context) error { return nil }
+// requireLoopback 은 두 포트의 주소가 루프백인지 확인한다.
+func requireLoopback(s model.ServerSettings) error {
+	for _, listen := range []string{s.Listen, s.AdminListen} {
+		host, _, err := net.SplitHostPort(listen)
+		if ip := net.ParseIP(host); err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			return fmt.Errorf("인증 기능이 아직 없어 루프백 주소로만 열 수 있다 (예: 127.0.0.1:8080), 설정값 %q", listen)
+		}
+	}
+	return nil
+}
 
-// Finalize 는 자원을 정리한다.
-func (r *Runner) Finalize(ctx context.Context) { logs.InfoContext(ctx, "종료한다") }
+// check 는 요청을 처리할 수 있는 상태인지 확인한다.
+func (r *Runner) check(ctx context.Context) error {
+	if r.shuttingDown.Load() {
+		return errors.New("shutting down")
+	}
+	return r.entries.Ping(ctx)
+}
+
+// handlers 는 서비스 포트와 admin 포트의 핸들러를 조립한다.
+func (r *Runner) handlers(clk clocks.Clock) (service, admin http.Handler) {
+	health := httpx.HealthHandler(httpx.Health{
+		AppID: r.appID(), InstanceID: apps.InstanceID(), Version: r.Version,
+	}, r.check)
+
+	serviceMux, adminMux := http.NewServeMux(), http.NewServeMux()
+	serviceMux.HandleFunc("GET /healthz", health)
+	adminMux.HandleFunc("GET /healthz", health)
+	api.Register(serviceMux, entries.New(r.entries, r.Settings))
+	return httpx.Wrap(clk, serviceMux), httpx.Wrap(clk, adminMux)
+}
+
+func (r *Runner) appID() string { return apps.GetConfStr("app_id", "") }
+
+// Run 은 두 HTTP 서버를 시작한다.
+func (r *Runner) Run(ctx context.Context) error {
+	serviceHandler, adminHandler := r.handlers(clocks.SystemClock())
+	listen := r.Settings.Current().Server
+	onFail := func() { apps.Stop(apps.ExitCodeFail) }
+	var err error
+	if r.service, err = httpx.Start(ctx, listen.Listen, serviceHandler, onFail); err != nil {
+		return apps.NewExitError(apps.ExitCodeFail, err)
+	}
+	if r.admin, err = httpx.Start(ctx, listen.AdminListen, adminHandler, onFail); err != nil {
+		return apps.NewExitError(apps.ExitCodeFail, err)
+	}
+	logs.InfoContext(ctx, "요청을 받는다", logs.Any("listen", r.service.Addr()), logs.Any("admin_listen", r.admin.Addr()))
+	logs.WarnContext(ctx, "인증 기능이 아직 없다. 개발용으로만 쓴다")
+	return nil
+}
+
+// Finalize 는 HTTP 서버 → 저장소의 순서로 정리한다. 앞 단계가 실패해도 다음 단계를 실행한다.
+func (r *Runner) Finalize(ctx context.Context) {
+	r.shuttingDown.Store(true)
+	for _, srv := range []*httpx.Server{r.service, r.admin} {
+		if srv == nil {
+			continue
+		}
+		if err := srv.Shutdown(ctx); err != nil {
+			logs.ErrorContext(ctx, "http server shutdown", logs.Any("error", err.Error()))
+		}
+	}
+	if r.entries != nil {
+		if err := r.entries.Close(); err != nil {
+			logs.ErrorContext(ctx, "항목 저장소 닫기", logs.Any("error", err.Error()))
+		}
+	}
+	logs.InfoContext(ctx, "종료한다")
+}

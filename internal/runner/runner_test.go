@@ -25,7 +25,10 @@ func TestSettingsWithApps(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	write(string(example))
+	// 인증이 없는 동안은 루프백만 열 수 있다. DB 는 임시 디렉토리에 만든다.
+	text := strings.NewReplacer(`listen: ":8080"`, `listen: "127.0.0.1:0"`, "./data/", dir+"/data/").Replace(string(example))
+	example = []byte(text)
+	write(text)
 
 	r := New()
 	ran := false
@@ -61,6 +64,9 @@ func TestSettingsWithApps(t *testing.T) {
 		apps.WithPreparer(r.Prepare),
 		apps.WithArgs([]string{"--configPath", dir, "--logBasePath", filepath.Join(dir, "logs"), "--consoleLog=false"}),
 	)
+	if r.entries != nil {
+		_ = r.entries.Close()
+	}
 	if err != nil || code != 0 || !ran {
 		t.Fatalf("code=%d ran=%v err=%v", code, ran, err)
 	}
