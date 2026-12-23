@@ -21,6 +21,9 @@ import (
 	"github.com/rcnd-labs/lipot/internal/base/model"
 )
 
+// 커넥션 풀마다 준비해 두고 재사용하는 쿼리의 상한. 목록 조회는 조건에 따라 SQL 이 달라진다.
+const stmtCacheSize = 64
+
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
@@ -62,7 +65,9 @@ func openPools(ctx context.Context, path string, migrations fs.FS) (p pools, err
 
 // connect 는 커넥션 수를 고정한 연결을 연다. 커넥션은 다시 만들지 않는다.
 func connect(dsn string, conns int) (*dbs.DB, error) {
-	db, err := dbs.Open(dbs.Config{Type: "sqlite", DSN: dsn}, dbs.WithPool(conns, conns, 0))
+	// 정상 쿼리의 Debug 로그는 요청 로그를 덮으므로 끈다. 실패와 느린 쿼리 로그는 남는다.
+	db, err := dbs.Open(dbs.Config{Type: "sqlite", DSN: dsn}, dbs.WithPool(conns, conns, 0),
+		dbs.WithStmtCache(stmtCacheSize), dbs.WithQueryDebugLog(false))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open: %w", err)
 	}
