@@ -26,6 +26,9 @@ var allowed = map[string][]string{
 	"internal/repository/store/sqlite":    {"internal/base/model", "internal/repository/store"},
 	"internal/repository/store/storetest": {"internal/base/model", "internal/repository/store"},
 	"internal/service/settings":           {"internal/base/model", "internal/repository/store"},
+	"internal/service/entries":            {"internal/base/model", "internal/repository/store"},
+	"internal/server/httpx":               {"internal/base/model"},
+	"internal/server/api":                 {"internal/base/model", "internal/server/httpx", "internal/service/entries"},
 }
 
 // confined 는 import 경로의 앞부분마다 그것을 쓸 수 있는 폴더이다.
