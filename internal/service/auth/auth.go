@@ -222,6 +222,89 @@ func Fingerprint(token string) string {
 	return hex.EncodeToString(sum[:4])
 }
 
+// AppInfo 는 App ID 의 Token 하나와 지금의 상태이다.
+type AppInfo struct {
+	Record model.TokenRecord
+	Status string // active, expired, replaced, revoked
+}
+
+var errUnknownService = model.NewError(model.CodeServiceMismatch, "service is not registered")
+
+func (a *Authenticator) checkService(id string) error {
+	if _, ok := a.settings.Current().Services[id]; !ok {
+		return errUnknownService
+	}
+	return nil
+}
+
+func state(r model.TokenRecord, now time.Time) string {
+	switch {
+	case r.Status == model.TokenRevoked:
+		return string(model.TokenRevoked)
+	case !now.Before(r.OrigExpiresAt), r.Status == model.TokenActive && !now.Before(r.ExpiresAt):
+		return "expired"
+	}
+	return string(r.Status)
+}
+
+// ListApps 는 서비스의 App ID 별 Token 목록이다. includeInactive 가 아니면 유효한 것만 돌려준다.
+func (a *Authenticator) ListApps(ctx context.Context, serviceID string, includeInactive bool, now time.Time) ([]AppInfo, error) {
+	if err := a.checkService(serviceID); err != nil {
+		return nil, err
+	}
+	records, err := a.tokens.ListApps(ctx, serviceID, includeInactive, now)
+	if err != nil {
+		return nil, err
+	}
+	apps := make([]AppInfo, len(records))
+	for i, r := range records {
+		apps[i] = AppInfo{Record: r, Status: state(r, now)}
+	}
+	return apps, nil
+}
+
+// RevokeApp 은 App ID 의 쓸 수 있는 Token 을 모두 폐기한다. 바로 적용된다.
+func (a *Authenticator) RevokeApp(ctx context.Context, serviceID, appID string, now time.Time) error {
+	if err := a.checkService(serviceID); err != nil {
+		return err
+	}
+	a.change.Lock()
+	defer a.change.Unlock()
+	revoked, err := a.tokens.RevokeApp(ctx, model.TokenService, serviceID, appID, now)
+	if err != nil {
+		return err
+	}
+	for _, r := range revoked {
+		a.cache.set(r)
+	}
+	return nil
+}
+
+// purgeBatch 는 한 번의 저장소 쓰기로 지우는 최대 Token 수이다.
+const purgeBatch = 500
+
+// PurgeTokens 는 만료된 Token 을 지운다. 만료된 Token 의 요청에 TOKEN_EXPIRED 로 답할 수 있게,
+// 원래 만료시각에서 Token 유효기간만큼 더 지난 것을 지운다.
+func (a *Authenticator) PurgeTokens(ctx context.Context, now time.Time) (int, error) {
+	olderThan := now.Add(-a.settings.Current().TokenTTL)
+	total := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		n, err := a.tokens.PurgeExpired(context.WithoutCancel(ctx), olderThan, purgeBatch)
+		total += n
+		if err != nil {
+			return total, err
+		}
+		if n < purgeBatch {
+			break
+		}
+	}
+	a.cache.drop(olderThan, now)
+	return total, nil
+}
+
 // cache 는 Token 의 메모리 사본이다. 저장에 성공한 변경은 set 으로, 저장소에서 읽은 것은 add 로 넣는다.
 type cache struct {
 	mu      sync.RWMutex
@@ -261,4 +344,20 @@ func (c *cache) shouldWarn(token string, now time.Time) bool {
 	}
 	c.warned[token] = now
 	return true
+}
+
+// drop 은 원래 만료시각이 olderThan 이전인 Token 과 지난 경고 기록을 뺀다.
+func (c *cache) drop(olderThan, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for token, r := range c.records {
+		if !r.OrigExpiresAt.After(olderThan) {
+			delete(c.records, token)
+		}
+	}
+	for token, last := range c.warned {
+		if now.Sub(last) >= warnInterval {
+			delete(c.warned, token)
+		}
+	}
 }

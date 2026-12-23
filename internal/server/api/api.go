@@ -39,6 +39,7 @@ func Register(mux *http.ServeMux, manager *entries.Manager, guard httpx.Guard) {
 	mux.HandleFunc("GET "+base+"/{key}", guard("GetEntry", h.get))
 	mux.HandleFunc("DELETE "+base+"/{key}", guard("DeleteEntry", h.del))
 	mux.HandleFunc("GET "+base+"/{key}/meta", guard("GetEntryMeta", h.meta))
+	mux.HandleFunc("POST "+base+"/{key}/touch", guard("TouchEntry", h.touch))
 }
 
 func bad(message string) error { return model.NewError(model.CodeBadRequest, message) }
@@ -361,4 +362,19 @@ func (h handler) del(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h handler) touch(w http.ResponseWriter, r *http.Request) {
+	ttl, err := ttlHeader(r)
+	if err != nil {
+		httpx.Error(r.Context(), w, err)
+		return
+	}
+	meta, err := h.entries.Touch(r.Context(), entries.TouchInput{Target: target(r), Key: r.PathValue("key"), TTL: ttl})
+	if err != nil {
+		httpx.Error(r.Context(), w, err)
+		return
+	}
+	entryHeaders(w, meta)
+	w.WriteHeader(http.StatusOK)
 }
