@@ -73,6 +73,7 @@ func Error(ctx context.Context, w http.ResponseWriter, err error) {
 	if !ok {
 		code, status = model.CodeInternal, http.StatusInternalServerError
 	}
+	info(ctx).code = code
 	message := "internal error"
 	if e, ok := errors.AsType[*model.Error](err); ok && code != model.CodeInternal {
 		message = e.Message
@@ -83,16 +84,8 @@ func Error(ctx context.Context, w http.ResponseWriter, err error) {
 	JSON(w, status, errorBody{Code: code, Message: message})
 }
 
-type nowKey struct{}
-
-// Now 는 요청을 받은 시각이다. 한 요청 안에서는 같은 값을 쓴다.
-func Now(ctx context.Context) time.Time {
-	now, _ := ctx.Value(nowKey{}).(time.Time)
-	return now
-}
-
 // Wrap 은 mux 앞에 공통 처리를 둔다. 요청 ID 와 시각을 정하고, 패닉을 복구하고,
-// 없는 경로와 메서드도 오류 JSON 으로 답한다.
+// 없는 경로와 메서드도 오류 JSON 으로 답하고, 요청마다 로그 한 줄을 남긴다.
 func Wrap(clk clocks.Clock, mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(HeaderRequestID)
@@ -100,9 +93,13 @@ func Wrap(clk clocks.Clock, mux *http.ServeMux) http.Handler {
 			id = ""
 		}
 		ctx := ctxs.WithRequestID(r.Context(), id)
-		ctx = context.WithValue(ctx, nowKey{}, clk.Now().UTC())
+		started := clk.Now()
+		ctx = context.WithValue(ctx, infoKey{}, &requestInfo{now: started.UTC()})
 		r = r.WithContext(ctx)
+		rw := &responseWriter{ResponseWriter: w}
+		w = rw
 		w.Header().Set(HeaderRequestID, ctxs.RequestID(ctx))
+		defer func() { logRequest(ctx, r, rw.status, clk.Now().Sub(started)) }()
 
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -135,6 +132,7 @@ func serve(mux *http.ServeMux, w http.ResponseWriter, r *http.Request) {
 	if allow := rec.header.Get("Allow"); allow != "" {
 		w.Header().Set("Allow", allow)
 	}
+	info(r.Context()).code = model.CodeBadRequest
 	JSON(w, rec.status, errorBody{Code: model.CodeBadRequest, Message: strings.ToLower(http.StatusText(rec.status))})
 }
 

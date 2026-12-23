@@ -67,6 +67,9 @@ func TestSettingsWithApps(t *testing.T) {
 	if r.entries != nil {
 		_ = r.entries.Close()
 	}
+	if r.tokens != nil {
+		_ = r.tokens.Close()
+	}
 	if err != nil || code != 0 || !ran {
 		t.Fatalf("code=%d ran=%v err=%v", code, ran, err)
 	}

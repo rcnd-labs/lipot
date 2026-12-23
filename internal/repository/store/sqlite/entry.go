@@ -86,7 +86,7 @@ var _ store.EntryStore = (*EntryStore)(nil)
 
 // OpenEntry 는 항목 DB 파일을 열고 스키마를 최신으로 맞춘다.
 func OpenEntry(ctx context.Context, path string) (*EntryStore, error) {
-	db, err := openPools(ctx, path, migrationFiles)
+	db, err := openPools(ctx, path, migrationsFor("entry"))
 	if err != nil {
 		return nil, err
 	}

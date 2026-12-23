@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"log/slog"
+	"time"
+)
 
 // TokenKind 는 Token 의 범위이다.
 type TokenKind string
@@ -47,3 +50,33 @@ type IssueResult struct {
 	Issued   TokenRecord
 	Replaced []TokenRecord
 }
+
+// Token 원문은 출력하지 않는다.
+func (r TokenRecord) String() string {
+	return "Token(" + string(r.Kind) + "/" + r.ServiceID + "/" + r.AppID + ")"
+}
+
+// GoString 은 %#v 출력에도 원문이 나오지 않게 한다.
+func (r TokenRecord) GoString() string { return r.String() }
+
+func (r TokenRecord) LogValue() slog.Value { return slog.StringValue(r.String()) }
+
+// Principal 은 인증된 호출 주체이다.
+type Principal struct {
+	Kind       TokenKind
+	ServiceID  string // admin 은 빈 값
+	AppID      string
+	InstanceID string
+	KeyID      string
+	Token      string // 폐기할 때 쓴다. 출력하지 않는다
+}
+
+func (p Principal) Actor() Actor { return Actor{AppID: p.AppID, InstanceID: p.InstanceID} }
+
+func (p Principal) String() string {
+	return "Principal(" + string(p.Kind) + "/" + p.ServiceID + "/" + p.AppID + ")"
+}
+
+func (p Principal) GoString() string { return p.String() }
+
+func (p Principal) LogValue() slog.Value { return slog.StringValue(p.String()) }

@@ -12,9 +12,7 @@ import (
 
 	"github.com/rcnd-labs/rcnd-go/clocks"
 
-	"github.com/rcnd-labs/lipot/internal/base/model"
 	"github.com/rcnd-labs/lipot/internal/repository/store/sqlite"
-	"github.com/rcnd-labs/lipot/internal/service/settings"
 )
 
 type reply struct {
@@ -31,13 +29,16 @@ func TestEntryAPI(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	clk := clocks.NewFakeClock(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
-	r := &Runner{entries: db, Version: "test", Settings: settings.New(&model.Snapshot{Services: map[string]*model.Service{
-		"svc":   {ID: "svc", DefaultTTL: time.Hour, MaxTTL: 24 * time.Hour, MaxValueBytes: 16, MaxEntries: 100, AllowNoExpiry: true},
-		"other": {ID: "other", DefaultTTL: time.Hour, MaxTTL: time.Hour, MaxValueBytes: 16, MaxEntries: 1},
-	}}, nil)}
+	r := newTestRunner(t, db, clk)
 	service, admin := r.handlers(clk)
 	srv := httptest.NewServer(service)
 	t.Cleanup(srv.Close)
+
+	issue := func(key string) string {
+		t.Helper()
+		return issueToken(t, srv.URL, key, "app", "i1").token(t)
+	}
+	svcToken, otherToken := issue("svc-key"), issue("other-key")
 
 	call := func(method, path, body string, headers ...string) reply {
 		t.Helper()
@@ -45,6 +46,12 @@ func TestEntryAPI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// 경로의 서비스에 맞는 Token 을 붙인다.
+		token := svcToken
+		if strings.HasPrefix(path, "/v1/services/other/") {
+			token = otherToken
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
 		for i := 0; i < len(headers); i += 2 {
 			req.Header.Add(headers[i], headers[i+1])
 		}
@@ -86,8 +93,8 @@ func TestEntryAPI(t *testing.T) {
 	expect("발급한 키 조회", call("GET", base+"/"+issued, ""), 200, "issued")
 
 	res = call("GET", base+"/config:payment/meta", "")
-	expect("메타", res, 200, `"ttl_seconds":0,"value_size":7,"value_checksum":"`+checksum+`","tags":{"env":"prod","team":"billing"}}`)
-	if strings.Contains(res.body, "expires_at") || strings.Contains(res.body, "created_by") {
+	expect("메타", res, 200, `"ttl_seconds":0,"value_size":7,"value_checksum":"`+checksum+`","tags":{"env":"prod","team":"billing"}`)
+	if strings.Contains(res.body, "expires_at") || !strings.Contains(res.body, `"created_by":{"app_id":"app","instance_id":"i1"}`) {
 		t.Errorf("없어야 하는 필드: %s", res.body)
 	}
 
@@ -144,7 +151,7 @@ func TestEntryAPI(t *testing.T) {
 	expect("최대 크기", call("PUT", base+"/big", strings.Repeat("a", 16)), 201, "")
 	expect("인코딩한 슬래시", call("PUT", base+"/a%2Fb", "v"), 400, `"code":"BAD_REQUEST"`)
 	expect("미등록 서비스", call("GET", "/v1/services/none/entries/a", ""), 403, `"code":"SERVICE_MISMATCH"`)
-	expect("다른 서비스", call("GET", "/v1/services/other/entries/config:payment", ""), 404, `"code":"ENTRY_NOT_FOUND"`)
+	expect("다른 서비스의 같은 키", call("GET", "/v1/services/other/entries/config:payment", ""), 404, `"code":"ENTRY_NOT_FOUND"`)
 	call("PUT", "/v1/services/other/entries/a", "v")
 	expect("상한", call("PUT", "/v1/services/other/entries/b", "v"), 409, `"code":"MAX_ENTRIES_EXCEEDED"`)
 
@@ -153,6 +160,7 @@ func TestEntryAPI(t *testing.T) {
 	expect("두 번 삭제", call("DELETE", base+"/config:payment", ""), 404, `"code":"ENTRY_NOT_FOUND"`)
 
 	clk.Advance(time.Hour)
+	svcToken = issue("svc-key")
 	expect("만료 뒤 조회", call("GET", base+"/session:a", ""), 404, `"code":"ENTRY_NOT_FOUND"`)
 
 	expect("상태", call("GET", "/healthz", ""), 200, `"status":"ok"`)
@@ -163,19 +171,4 @@ func TestEntryAPI(t *testing.T) {
 	}
 	r.shuttingDown.Store(true)
 	expect("종료 중", call("GET", "/healthz", ""), 503, `"code":"STORE_UNAVAILABLE"`)
-}
-
-func TestRequireLoopback(t *testing.T) {
-	for listen, ok := range map[string]bool{
-		"127.0.0.1:8080": true, "localhost:8080": true, "[::1]:8080": true,
-		":8080": false, "0.0.0.0:8080": false, "10.0.0.1:8080": false, "[::]:8080": false, "bad": false,
-	} {
-		for _, s := range []model.ServerSettings{
-			{Listen: listen, AdminListen: "127.0.0.1:1"}, {Listen: "127.0.0.1:1", AdminListen: listen},
-		} {
-			if err := requireLoopback(s); (err == nil) != ok {
-				t.Errorf("%q: %v", listen, err)
-			}
-		}
-	}
 }

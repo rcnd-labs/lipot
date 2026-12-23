@@ -29,22 +29,23 @@ const (
 type handler struct{ entries *entries.Manager }
 
 // Register 는 항목 API 를 mux 에 등록한다.
-// 인증은 아직 없다. 인증을 붙이기 전에는 루프백 주소로만 열어야 한다.
-func Register(mux *http.ServeMux, manager *entries.Manager) {
+// guard 는 서비스 Token 을 확인한다.
+func Register(mux *http.ServeMux, manager *entries.Manager, guard httpx.Guard) {
 	h := handler{entries: manager}
 	const base = "/v1/services/{serviceId}/entries"
-	mux.HandleFunc("POST "+base, h.create)            // CreateEntry
-	mux.HandleFunc("GET "+base, h.list)               // ListEntries
-	mux.HandleFunc("PUT "+base+"/{key}", h.put)       // PutEntry
-	mux.HandleFunc("GET "+base+"/{key}", h.get)       // GetEntry
-	mux.HandleFunc("DELETE "+base+"/{key}", h.del)    // DeleteEntry
-	mux.HandleFunc("GET "+base+"/{key}/meta", h.meta) // GetEntryMeta
+	mux.HandleFunc("POST "+base, guard("CreateEntry", h.create))
+	mux.HandleFunc("GET "+base, guard("ListEntries", h.list))
+	mux.HandleFunc("PUT "+base+"/{key}", guard("PutEntry", h.put))
+	mux.HandleFunc("GET "+base+"/{key}", guard("GetEntry", h.get))
+	mux.HandleFunc("DELETE "+base+"/{key}", guard("DeleteEntry", h.del))
+	mux.HandleFunc("GET "+base+"/{key}/meta", guard("GetEntryMeta", h.meta))
 }
 
 func bad(message string) error { return model.NewError(model.CodeBadRequest, message) }
 
 func target(r *http.Request) entries.Target {
-	return entries.Target{ServiceID: r.PathValue("serviceId"), Now: httpx.Now(r.Context())}
+	ctx := r.Context()
+	return entries.Target{ServiceID: r.PathValue("serviceId"), Actor: httpx.Principal(ctx).Actor(), Now: httpx.Now(ctx)}
 }
 
 // header 는 선택 헤더를 읽는다. "없음"과 "빈 값"을 구분한다. 두 번 보내면 오류이다.
@@ -117,6 +118,7 @@ func (h handler) body(r *http.Request) ([]byte, error) {
 	if int64(len(value)) > limit {
 		return nil, tooLarge
 	}
+	httpx.SetValueSize(r.Context(), len(value))
 	return value, nil
 }
 
@@ -244,6 +246,7 @@ func (h handler) get(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(r.Context(), w, err)
 		return
 	}
+	httpx.SetValueSize(r.Context(), len(entry.Value))
 	entryHeaders(w, entry.Meta)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.Itoa(len(entry.Value)))
