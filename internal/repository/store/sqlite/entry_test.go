@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+
+	"github.com/rcnd-labs/rcnd-go/dbs"
 
 	"github.com/rcnd-labs/lipot/internal/base/model"
 	"github.com/rcnd-labs/lipot/internal/repository/store"
@@ -52,13 +53,13 @@ func TestGroupCommit(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	first := make(chan error)
 	go func() {
-		first <- s.writer.do(context.Background(), func(*sql.Tx) error { close(started); <-release; return nil })
+		first <- s.writer.do(context.Background(), func(context.Context) error { close(started); <-release; return nil })
 	}()
 	<-started
 
-	insert := func(id string, fail error) func(*sql.Tx) error {
-		return func(tx *sql.Tx) error {
-			if _, err := tx.Exec("INSERT INTO service_usage VALUES (?, 1)", id); err != nil {
+	insert := func(id string, fail error) func(context.Context) error {
+		return func(ctx context.Context) error {
+			if err := s.exec(ctx, "INSERT INTO service_usage VALUES (:id, 1)", dbs.P{"id": id}); err != nil {
 				return err
 			}
 			return fail
@@ -106,12 +107,11 @@ func TestCloseProcessesQueuedWrites(t *testing.T) {
 	s := open(t, path)
 	started, release := make(chan struct{}), make(chan struct{})
 	go func() {
-		_ = s.writer.do(context.Background(), func(*sql.Tx) error { close(started); <-release; return nil })
+		_ = s.writer.do(context.Background(), func(context.Context) error { close(started); <-release; return nil })
 	}()
 	<-started
-	queued := &job{ctx: context.Background(), done: make(chan struct{}), run: func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO service_usage VALUES ('queued', 1)")
-		return err
+	queued := &job{ctx: context.Background(), done: make(chan struct{}), run: func(ctx context.Context) error {
+		return s.exec(ctx, "INSERT INTO service_usage VALUES ('queued', 1)", nil)
 	}}
 	if err := s.writer.enqueue(queued); err != nil {
 		t.Fatal(err)
@@ -152,12 +152,17 @@ func TestOpenSettings(t *testing.T) {
 		}
 	}
 	for pragma, want := range map[string]string{"journal_mode": "wal", "synchronous": "2", "fullfsync": "1"} {
-		var got string
-		if err := s.db.w.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil || got != want {
-			t.Errorf("%s = %q %v", pragma, got, err)
+		rows, err := dbs.Select[dbs.Row](context.Background(), s.db.w, "PRAGMA "+pragma, nil)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%s: %v %v", pragma, rows, err)
+		}
+		for _, got := range rows[0] {
+			if fmt.Sprint(got) != want {
+				t.Errorf("%s = %v", pragma, got)
+			}
 		}
 	}
-	if _, err := s.db.r.Exec("DELETE FROM entry_meta"); err == nil {
+	if _, err := dbs.Exec(context.Background(), s.db.r, "DELETE FROM entry_meta", nil); err == nil {
 		t.Error("읽기 커넥션으로 쓸 수 있다")
 	}
 }
@@ -165,7 +170,7 @@ func TestOpenSettings(t *testing.T) {
 func TestMigrate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lipot.db")
 	s := open(t, path)
-	if _, err := s.db.w.Exec("PRAGMA user_version = 99"); err != nil {
+	if _, err := dbs.Exec(context.Background(), s.db.w, "PRAGMA user_version = 99", nil); err != nil {
 		t.Fatal(err)
 	}
 	_ = s.Close()
@@ -187,20 +192,14 @@ func TestMigrate(t *testing.T) {
 func TestQueryPlans(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "lipot.db"))
 	defer func() { _ = s.Close() }()
-	plan := func(query string, args []any) string {
-		rows, err := s.db.r.Query("EXPLAIN QUERY PLAN "+query, args...)
+	plan := func(query string, params dbs.P) string {
+		rows, err := dbs.Select[dbs.Row](context.Background(), s.db.r, "EXPLAIN QUERY PLAN "+query, params)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = rows.Close() }()
 		var out []string
-		for rows.Next() {
-			var a, b, c int
-			var detail string
-			if err := rows.Scan(&a, &b, &c, &detail); err != nil {
-				t.Fatal(err)
-			}
-			out = append(out, detail)
+		for _, r := range rows {
+			out = append(out, fmt.Sprint(r["detail"]))
 		}
 		return strings.Join(out, "\n")
 	}
@@ -217,8 +216,8 @@ func TestQueryPlans(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		query, args := listQuery(c.req, driver)
-		if got := plan(query, args); !strings.Contains(got, c.want) || strings.Contains(got, "TEMP B-TREE FOR ORDER BY") {
+		query, params := listQuery(c.req, driver)
+		if got := plan(query, params); !strings.Contains(got, c.want) || strings.Contains(got, "TEMP B-TREE FOR ORDER BY") {
 			t.Errorf("%s:\n%s", name, got)
 		}
 	}
@@ -227,15 +226,16 @@ func TestQueryPlans(t *testing.T) {
 // 하한은 접두어와 After 가운데 뒤의 것 하나이다.
 func TestKeyRange(t *testing.T) {
 	for _, c := range []struct{ prefix, after, cond, low string }{
-		{"", "", "k > ?", ""},
-		{"b:", "", "k >= ? AND k < ?", "b:"},
-		{"b:", "b:5", "k > ? AND k < ?", "b:5"},
-		{"b:", "b:", "k > ? AND k < ?", "b:"},
-		{"b:", "c", "k > ? AND k < ?", "c"},
+		{"", "", "k > :low", ""},
+		{"b:", "", "k >= :low AND k < :high", "b:"},
+		{"b:", "b:5", "k > :low AND k < :high", "b:5"},
+		{"b:", "b:", "k > :low AND k < :high", "b:"},
+		{"b:", "c", "k > :low AND k < :high", "c"},
 	} {
-		cond, args := keyRange("k", c.prefix, c.after)
-		if cond != c.cond || args[0] != c.low {
-			t.Errorf("%q %q: %s %v", c.prefix, c.after, cond, args)
+		p := dbs.P{}
+		cond := keyRange("k", c.prefix, c.after, p)
+		if cond != c.cond || p["low"] != c.low {
+			t.Errorf("%q %q: %s %v", c.prefix, c.after, cond, p)
 		}
 	}
 }

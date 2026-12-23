@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rcnd-labs/rcnd-go/dbs"
 	driver "modernc.org/sqlite" // SQLite 드라이버 (cgo 없음)
 	lib "modernc.org/sqlite/lib"
 
@@ -24,7 +25,7 @@ import (
 var migrationFiles embed.FS
 
 // pools 는 DB 파일 하나의 쓰기 커넥션(1개)과 읽기 커넥션 풀이다.
-type pools struct{ w, r *sql.DB }
+type pools struct{ w, r *dbs.DB }
 
 // openPools 는 DB 파일을 열고 스키마를 최신으로 맞춘다. 파일과 디렉토리는 소유자만 읽을 수 있게 만든다.
 func openPools(ctx context.Context, path string, migrations fs.FS) (p pools, err error) {
@@ -44,10 +45,9 @@ func openPools(ctx context.Context, path string, migrations fs.FS) (p pools, err
 	dsn := "file:" + esc + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(wal)" +
 		"&_pragma=synchronous(full)&_pragma=fullfsync(1)&_pragma=temp_store(memory)"
 	// 쓰기 트랜잭션은 시작할 때 쓰기 잠금을 얻는다(immediate).
-	if p.w, err = sql.Open("sqlite", dsn+"&_txlock=immediate"); err != nil {
-		return p, fmt.Errorf("sqlite: open: %w", err)
+	if p.w, err = connect(dsn+"&_txlock=immediate", 1); err != nil {
+		return p, err
 	}
-	p.w.SetMaxOpenConns(1)
 	defer func() {
 		if err != nil {
 			_ = p.close()
@@ -56,17 +56,22 @@ func openPools(ctx context.Context, path string, migrations fs.FS) (p pools, err
 	if err = migrate(ctx, p.w, migrations); err != nil {
 		return p, err
 	}
-	if p.r, err = sql.Open("sqlite", dsn+"&_pragma=query_only(1)"); err != nil {
-		return p, fmt.Errorf("sqlite: open: %w", err)
+	p.r, err = connect(dsn+"&_pragma=query_only(1)", runtime.NumCPU())
+	return p, err
+}
+
+// connect 는 커넥션 수를 고정한 연결을 연다. 커넥션은 다시 만들지 않는다.
+func connect(dsn string, conns int) (*dbs.DB, error) {
+	db, err := dbs.Open(dbs.Config{Type: "sqlite", DSN: dsn}, dbs.WithPool(conns, conns, 0))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: open: %w", err)
 	}
-	p.r.SetMaxOpenConns(runtime.NumCPU())
-	p.r.SetMaxIdleConns(runtime.NumCPU())
-	return p, nil
+	return db, nil
 }
 
 func (p pools) close() error {
 	var errs []error
-	for _, db := range []*sql.DB{p.r, p.w} {
+	for _, db := range []*dbs.DB{p.r, p.w} {
 		if db != nil {
 			errs = append(errs, db.Close())
 		}
@@ -74,17 +79,22 @@ func (p pools) close() error {
 	return errors.Join(errs...)
 }
 
+type versionRow struct {
+	UserVersion int `db:"user_version"`
+}
+
 // migrate 는 PRAGMA user_version 보다 큰 번호의 파일을 차례로 적용한다.
 // DB 의 번호가 실행 파일이 아는 것보다 높으면 오류이다.
-func migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
+func migrate(ctx context.Context, db *dbs.DB, files fs.FS) error {
 	names, err := fs.Glob(files, "migrations/*.sql") // 이름 순
 	if err != nil || len(names) == 0 {
 		return fmt.Errorf("sqlite: no migrations: %w", err)
 	}
-	var current, latest int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
+	row, err := dbs.SelectOne[versionRow](ctx, db, "PRAGMA user_version", nil)
+	if err != nil {
 		return fmt.Errorf("sqlite: read schema version: %w", err)
 	}
+	current, latest := row.UserVersion, 0
 	for _, name := range names {
 		num, _, _ := strings.Cut(filepath.Base(name), "_")
 		version, err := strconv.Atoi(num)
@@ -99,7 +109,14 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		if err != nil {
 			return fmt.Errorf("sqlite: read migration %s: %w", name, err)
 		}
-		if err := apply(ctx, db, string(script), version); err != nil {
+		err = dbs.RunTx(ctx, db, func(ctx context.Context) error {
+			if _, err := dbs.Exec(ctx, db, string(script), nil); err != nil {
+				return err
+			}
+			_, err := dbs.Exec(ctx, db, "PRAGMA user_version = "+strconv.Itoa(version), nil)
+			return err
+		})
+		if err != nil {
 			return fmt.Errorf("sqlite: apply migration %s: %w", name, err)
 		}
 	}
@@ -107,21 +124,6 @@ func migrate(ctx context.Context, db *sql.DB, files fs.FS) error {
 		return fmt.Errorf("sqlite: db schema version %d is newer than this binary knows (%d)", current, latest)
 	}
 	return nil
-}
-
-func apply(ctx context.Context, db *sql.DB, script string, version int) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, script); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "PRAGMA user_version = "+strconv.Itoa(version)); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // storeError 는 드라이버 오류를 저장소 오류로 바꾼다. 코드가 있는 오류는 그대로 둔다.
