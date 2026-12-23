@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"hash/crc32"
+	"maps"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -281,4 +283,70 @@ func (m *Manager) Update(ctx context.Context, in UpdateInput) (model.EntryMeta, 
 		req.TTL = *in.TTL
 	}
 	return m.store.Update(ctx, req)
+}
+
+// TouchInput 은 TTL 연장 요청이다. TTL 이 nil 이면 저장된 TTL 을 쓴다.
+type TouchInput struct {
+	Target
+	Key string
+	TTL *time.Duration
+}
+
+// Touch 는 값과 버전을 두고 만료시각을 옮긴다. sliding 설정과 무관하다.
+func (m *Manager) Touch(ctx context.Context, in TouchInput) (model.EntryMeta, error) {
+	svc, err := m.Service(in.ServiceID)
+	if err != nil {
+		return model.EntryMeta{}, err
+	}
+	if err := validKey(in.Key); err != nil {
+		return model.EntryMeta{}, err
+	}
+	req := model.TouchRequest{ServiceID: svc.ID, Key: in.Key, Now: in.Now}
+	if in.TTL != nil {
+		if *in.TTL <= 0 || *in.TTL > svc.MaxTTL {
+			return model.EntryMeta{}, bad("ttl is out of range")
+		}
+		req.TTL = *in.TTL
+	}
+	return m.store.Touch(ctx, req)
+}
+
+// purgeBatch 는 한 번의 저장소 쓰기로 지우는 최대 건수이다. 사이사이에 다른 쓰기가 끼어든다.
+const purgeBatch = 500
+
+// PurgeOptions 는 정리의 범위이다.
+type PurgeOptions struct {
+	Now time.Time
+	// RemovedServices 가 true 면 설정에 없는 서비스의 항목(무제한 포함)도 지운다.
+	RemovedServices bool
+}
+
+// PurgeResult 는 지운 수이다.
+type PurgeResult struct{ Entries int }
+
+// Purge 는 만료된 항목을 모두 지운다. ctx 가 취소되면 진행 중인 묶음까지만 지우고 끝낸다.
+func (m *Manager) Purge(ctx context.Context, opts PurgeOptions) (PurgeResult, error) {
+	var res PurgeResult
+	batches := func(purge func(context.Context) (int, error)) error {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			// 시작한 묶음은 끝까지 지운다.
+			n, err := purge(context.WithoutCancel(ctx))
+			res.Entries += n
+			if err != nil || n < purgeBatch {
+				return err
+			}
+		}
+	}
+	err := batches(func(ctx context.Context) (int, error) { return m.store.PurgeExpired(ctx, opts.Now, purgeBatch) })
+	if err == nil && opts.RemovedServices {
+		err = batches(func(ctx context.Context) (int, error) {
+			// 지우는 동안 다시 등록한 서비스는 남기도록 묶음마다 설정을 읽는다.
+			keep := slices.Collect(maps.Keys(m.settings.Current().Services))
+			return m.store.PurgeServices(ctx, keep, purgeBatch)
+		})
+	}
+	return res, err
 }

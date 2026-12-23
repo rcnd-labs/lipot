@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 
 	"github.com/rcnd-labs/rcnd-go/apps"
@@ -16,6 +17,7 @@ import (
 	"github.com/rcnd-labs/lipot/internal/base/model"
 	"github.com/rcnd-labs/lipot/internal/repository/store"
 	"github.com/rcnd-labs/lipot/internal/repository/store/sqlite"
+	"github.com/rcnd-labs/lipot/internal/server/admin"
 	"github.com/rcnd-labs/lipot/internal/server/api"
 	"github.com/rcnd-labs/lipot/internal/server/httpx"
 	"github.com/rcnd-labs/lipot/internal/service/auth"
@@ -32,6 +34,8 @@ type Runner struct {
 	tokens         store.TokenStore
 	auth           *auth.Authenticator
 	service, admin *httpx.Server
+	purging        sync.Mutex // 정리는 하나씩 실행한다
+	stopPurge      func()
 	shuttingDown   atomic.Bool
 }
 
@@ -91,7 +95,7 @@ func (r *Runner) check(ctx context.Context) error {
 }
 
 // handlers 는 서비스 포트와 admin 포트의 핸들러를 조립한다.
-func (r *Runner) handlers(clk clocks.Clock) (service, admin http.Handler) {
+func (r *Runner) handlers(clk clocks.Clock) (service, adminHandler http.Handler) {
 	health := httpx.HealthHandler(httpx.Health{
 		AppID: r.appID(), InstanceID: apps.InstanceID(), Version: r.Version,
 	}, r.check)
@@ -101,6 +105,12 @@ func (r *Runner) handlers(clk clocks.Clock) (service, admin http.Handler) {
 	adminMux.HandleFunc("GET /healthz", httpx.Named("CheckHealth", health))
 	httpx.RegisterAuth(serviceMux, r.auth, model.TokenService)
 	httpx.RegisterAuth(adminMux, r.auth, model.TokenAdmin)
+	admin.Register(adminMux, admin.Deps{
+		Settings: r.Settings, Auth: r.auth,
+		Purge: func(ctx context.Context, removedServices bool) (admin.PurgeCounts, error) {
+			return r.purge(ctx, clk, removedServices)
+		},
+	}, httpx.Require(r.auth, auth.GroupAdmin))
 	api.Register(serviceMux, entries.New(r.entries, r.Settings), httpx.Require(r.auth, auth.GroupService))
 	return httpx.Wrap(clk, serviceMux), httpx.Wrap(clk, adminMux)
 }
@@ -119,11 +129,12 @@ func (r *Runner) Run(ctx context.Context) error {
 	if r.admin, err = httpx.Start(ctx, listen.AdminListen, adminHandler, onFail); err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, err)
 	}
+	r.stopPurge = r.startPurge(ctx, clocks.SystemClock())
 	logs.InfoContext(ctx, "요청을 받는다", logs.Any("listen", r.service.Addr()), logs.Any("admin_listen", r.admin.Addr()))
 	return nil
 }
 
-// Finalize 는 HTTP 서버 → 저장소의 순서로 정리한다. 앞 단계가 실패해도 다음 단계를 실행한다.
+// Finalize 는 HTTP 서버 → 주기 정리 → 저장소의 순서로 정리한다. 앞 단계가 실패해도 다음 단계를 실행한다.
 func (r *Runner) Finalize(ctx context.Context) {
 	r.shuttingDown.Store(true)
 	for _, srv := range []*httpx.Server{r.service, r.admin} {
@@ -133,6 +144,9 @@ func (r *Runner) Finalize(ctx context.Context) {
 		if err := srv.Shutdown(ctx); err != nil {
 			logs.ErrorContext(ctx, "http server shutdown", logs.Any("error", err.Error()))
 		}
+	}
+	if r.stopPurge != nil {
+		r.stopPurge()
 	}
 	if r.entries != nil {
 		if err := r.entries.Close(); err != nil {
