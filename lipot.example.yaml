@@ -1,0 +1,57 @@
+# lipot 설정 예시. config/app.yaml 로 복사해 쓴다. <...> 는 직접 만든 Key 로 바꾼다. (예: openssl rand -base64 32)
+# rcnd-go.apps 기본 설정
+app_id: lipot-prod-01           # 필수: 서버 식별 ID (App ID)
+stage: prod                      # 필수: 실행 환경
+console_log: false               # 선택
+log_base_path: ./logs            # 선택
+log_prefix: lipot               # 선택
+
+server:
+  listen: ":8080"
+  admin_listen: "127.0.0.1:8081"
+store:
+  entry:                          # EntryStore
+    type: sqlite
+    sqlite:
+      path: ./data/lipot.db
+  token:                          # TokenStore: sqlite일 때 항목과 별도 파일 사용. 공유 저장소 N중화 시에는 공유 저장소 사용 권장
+    type: sqlite
+    sqlite:
+      path: ./data/lipot-token.db
+limits:
+  max_value_bytes: 1048576      # 서비스별 max_value_bytes로 설정 가능한 최대값 (전체 공통)
+purge:
+  interval: 60s
+auth:
+  token_ttl: 24h                  # Token 기본 유효기간
+  replaced_token_grace: 60s       # 같은 App ID의 다른 인스턴스 로그인 시 기존 Token의 남은 유효 시간
+service_defaults:                 # 서비스 ID별 설정에서 생략한 항목에 적용되는 기본값
+  default_ttl: 24h                # 기본 TTL 24시간
+  max_ttl: 720h                   # 최대 TTL 30일 (Go duration에는 d 단위가 없어 시간으로 표기)
+admin:                            # admin API 전용 Key (서비스 ID와 무관)
+  api_keys:
+    - key_id: admin-key-1
+      key: "<admin-api-key>"
+      enabled: true
+services:
+  - id: svc-order
+    api_keys:                     # 서비스 ID별 Key 개별 발급 (원문 보관)
+      - key_id: order-key-1
+        key: "<order-api-key>"
+        enabled: true
+    default_ttl: 30m              # 서비스별 값으로 기본값 재정의
+    max_ttl: 24h
+    sliding_ttl: true
+    max_apps: 50                  # 동시 유효 Token(App ID) 상한. App ID 자체는 설정에 없음
+    max_value_bytes: 65536
+    max_entries: 100000          # 유효한 항목 수 상한
+    allow_no_expiry: false        # true 면 TTL 무제한 생성 허용
+  - id: svc-auth
+    api_keys:
+      - key_id: auth-key-1
+        key: "<auth-api-key>"
+        enabled: true
+    default_ttl: 10m
+    max_ttl: 1h
+    sliding_ttl: false           # 생략한 default_ttl/max_ttl은 service_defaults 적용
+    max_value_bytes: 8192

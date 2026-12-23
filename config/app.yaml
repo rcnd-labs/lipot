@@ -1,0 +1,17 @@
+# 로컬 실행 설정. 비밀값을 넣지 않는다. 서비스와 Key 는 lipot.example.yaml 을 보고 config/app-local.yaml 에 만들어
+# --configName app-local 로 실행한다.
+app_id: lipot-local
+stage: local
+
+server:
+  listen: "127.0.0.1:8080"
+  admin_listen: "127.0.0.1:8081"
+store:
+  entry:
+    type: sqlite
+    sqlite:
+      path: ./data/lipot.db
+  token:
+    type: sqlite
+    sqlite:
+      path: ./data/lipot-token.db
