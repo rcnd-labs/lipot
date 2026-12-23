@@ -288,3 +288,44 @@ func TestFinalizeWaitsForRequests(t *testing.T) {
 	}
 	<-finished
 }
+
+func TestMetrics(t *testing.T) {
+	o := newOps(t)
+	token := o.token(t, "svc", "app", "i1")
+	adminToken := o.adminToken(t)
+	base := o.service + "/v1/services/svc/entries/"
+	call(t, token, "PUT", base+"secret-key-name", "v", "X-Entry-Ttl", "1")
+	call(t, token, "GET", base+"secret-key-name", "")
+	call(t, "nope", "GET", base+"secret-key-name", "")
+	send(t, "GET", o.service+"/nowhere", "")
+	o.next = func() (*model.Snapshot, error) { return nil, errors.New("broken") }
+	call(t, adminToken, "POST", o.admin+"/v1/admin/reload", "")
+	o.clk.Advance(time.Minute)
+	call(t, adminToken, "POST", o.admin+"/v1/admin/purge", "")
+
+	res := send(t, "GET", o.admin+"/metrics", "") // 인증 없이 읽는다
+	expectReply(t, "지표", res, 200, "# TYPE lipot_requests_total counter")
+	for _, line := range []string{
+		`lipot_requests_total{api="PutEntry",status="201"} 1`,
+		`lipot_requests_total{api="GetEntry",status="200"} 1`,
+		`lipot_requests_total{api="GetEntry",status="401"} 1`,
+		`lipot_requests_total{api="unknown",status="404"} 1`,
+		`lipot_request_duration_seconds_count{api="PutEntry"} 1`,
+		`lipot_request_duration_seconds_bucket{api="PutEntry",le="+Inf"} 1`,
+		`lipot_token_issued_total{kind="service"} 1`,
+		`lipot_token_issued_total{kind="admin"} 1`,
+		`lipot_auth_failures_total{code="TOKEN_INVALID"} 1`,
+		`lipot_config_reload_total{result="fail"} 1`,
+		`lipot_purge_deleted_total{kind="entry"} 1`,
+	} {
+		if !strings.Contains(res.body, line+"\n") {
+			t.Errorf("지표에 없다: %s\n%s", line, res.body)
+		}
+	}
+	for _, secret := range []string{"secret-key-name", token, adminToken} {
+		if strings.Contains(res.body, secret) {
+			t.Error("지표에 키나 Token 이 있다")
+		}
+	}
+	expectReply(t, "서비스 포트에는 없음", send(t, "GET", o.service+"/metrics", ""), 404, "")
+}
