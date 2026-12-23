@@ -47,6 +47,26 @@ func Named(api string, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// Outcome 은 처리를 마친 요청의 결과이다.
+type Outcome struct {
+	API     string
+	Status  int
+	Code    model.Code
+	Kind    model.TokenKind
+	Latency time.Duration
+}
+
+// Observer 는 요청을 마칠 때마다 불린다.
+type Observer func(Outcome)
+
+func finish(ctx context.Context, r *http.Request, status int, latency time.Duration, observers []Observer) {
+	i := info(ctx)
+	logRequest(ctx, r, status, latency)
+	for _, observe := range observers {
+		observe(Outcome{API: i.api, Status: status, Code: i.code, Kind: i.principal.Kind, Latency: latency})
+	}
+}
+
 func logRequest(ctx context.Context, r *http.Request, status int, latency time.Duration) {
 	i := info(ctx)
 	logs.InfoContext(ctx, "request",

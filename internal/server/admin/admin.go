@@ -2,6 +2,7 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/rcnd-labs/lipot/internal/server/httpx"
 	"github.com/rcnd-labs/lipot/internal/service/auth"
 	"github.com/rcnd-labs/lipot/internal/service/settings"
+	"github.com/rcnd-labs/lipot/internal/service/status"
 )
 
 const maxBody = 4 << 10
@@ -36,6 +38,8 @@ type Deps struct {
 	Settings *settings.Manager
 	Auth     *auth.Authenticator
 	Purge    Purge
+	Metrics  *status.Metrics
+	Entries  status.EntryCounter
 }
 
 type handler struct{ Deps }
@@ -48,6 +52,18 @@ func Register(mux *http.ServeMux, deps Deps, guard httpx.Guard) {
 	mux.HandleFunc("DELETE "+apps+"/{appId}/token", guard("RevokeAppToken", h.revokeApp))
 	mux.HandleFunc("POST /v1/admin/reload", guard("ReloadConfig", h.reload))
 	mux.HandleFunc("POST /v1/admin/purge", guard("PurgeEntries", h.purge))
+	// 지표는 인증 없이 읽는다. admin 포트를 로컬 주소에 두는 것에 의존한다.
+	mux.HandleFunc("GET /metrics", httpx.Named("Metrics", h.metrics))
+}
+
+func (h handler) metrics(w http.ResponseWriter, r *http.Request) {
+	var out bytes.Buffer
+	if err := h.Metrics.Write(r.Context(), &out, h.Entries); err != nil {
+		httpx.Error(r.Context(), w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	_, _ = w.Write(out.Bytes())
 }
 
 // audit 은 누가 어떤 운영 작업을 했는지 남긴다.

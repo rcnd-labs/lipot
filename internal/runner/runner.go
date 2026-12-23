@@ -23,6 +23,7 @@ import (
 	"github.com/rcnd-labs/lipot/internal/service/auth"
 	"github.com/rcnd-labs/lipot/internal/service/entries"
 	"github.com/rcnd-labs/lipot/internal/service/settings"
+	"github.com/rcnd-labs/lipot/internal/service/status"
 )
 
 // Runner 는 lipot 서버이다.
@@ -36,6 +37,7 @@ type Runner struct {
 	service, admin *httpx.Server
 	purging        sync.Mutex // 정리는 하나씩 실행한다
 	stopPurge      func()
+	metrics        *status.Metrics
 	shuttingDown   atomic.Bool
 }
 
@@ -59,12 +61,17 @@ func (r *Runner) Prepare(ctx context.Context, _ *apps.BaseAppConf) error {
 	r.Settings = settings.New(first, reload)
 	report(ctx, "설정을 읽었다", first)
 
-	if r.entries, err = sqlite.OpenEntry(ctx, first.Store.Entry.Path); err != nil {
+	r.metrics = status.New()
+	entryDB, err := sqlite.OpenEntry(ctx, first.Store.Entry.Path)
+	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("항목 저장소: %w", err))
 	}
-	if r.tokens, err = sqlite.OpenToken(ctx, first.Store.Token.Path); err != nil {
+	r.entries = r.metrics.Entries(entryDB)
+	tokenDB, err := sqlite.OpenToken(ctx, first.Store.Token.Path)
+	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("Token 저장소: %w", err))
 	}
+	r.tokens = r.metrics.Tokens(tokenDB)
 	if r.auth, err = auth.New(ctx, r.tokens, r.Settings, clocks.SystemClock().Now()); err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("Token 적재: %w", err))
 	}
@@ -100,19 +107,25 @@ func (r *Runner) handlers(clk clocks.Clock) (service, adminHandler http.Handler)
 		AppID: r.appID(), InstanceID: apps.InstanceID(), Version: r.Version,
 	}, r.check)
 
+	if r.metrics == nil {
+		r.metrics = status.New()
+	}
 	serviceMux, adminMux := http.NewServeMux(), http.NewServeMux()
+	observe := func(o httpx.Outcome) {
+		r.metrics.Observe(status.Request{API: o.API, Status: o.Status, Code: o.Code, Kind: o.Kind, Latency: o.Latency})
+	}
 	serviceMux.HandleFunc("GET /healthz", httpx.Named("CheckHealth", health))
 	adminMux.HandleFunc("GET /healthz", httpx.Named("CheckHealth", health))
 	httpx.RegisterAuth(serviceMux, r.auth, model.TokenService)
 	httpx.RegisterAuth(adminMux, r.auth, model.TokenAdmin)
 	admin.Register(adminMux, admin.Deps{
-		Settings: r.Settings, Auth: r.auth,
+		Settings: r.Settings, Auth: r.auth, Metrics: r.metrics, Entries: r.entries,
 		Purge: func(ctx context.Context, removedServices bool) (admin.PurgeCounts, error) {
 			return r.purge(ctx, clk, removedServices)
 		},
 	}, httpx.Require(r.auth, auth.GroupAdmin))
 	api.Register(serviceMux, entries.New(r.entries, r.Settings), httpx.Require(r.auth, auth.GroupService))
-	return httpx.Wrap(clk, serviceMux), httpx.Wrap(clk, adminMux)
+	return httpx.Wrap(clk, serviceMux, observe), httpx.Wrap(clk, adminMux, observe)
 }
 
 func (r *Runner) appID() string { return apps.GetConfStr("app_id", "") }

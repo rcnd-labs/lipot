@@ -27,9 +27,10 @@ var allowed = map[string][]string{
 	"internal/repository/store/storetest": {"internal/base/model", "internal/repository/store"},
 	"internal/service/settings":           {"internal/base/model", "internal/repository/store"},
 	"internal/service/entries":            {"internal/base/model", "internal/repository/store"},
+	"internal/service/status":             {"internal/base/model", "internal/repository/store"},
 	"internal/service/auth":               {"internal/base/model", "internal/repository/store"},
 	"internal/server/httpx":               {"internal/base/model", "internal/service/auth"},
-	"internal/server/admin":               {"internal/base/model", "internal/server/httpx", "internal/service/auth", "internal/service/settings"},
+	"internal/server/admin":               {"internal/base/model", "internal/server/httpx", "internal/service/auth", "internal/service/settings", "internal/service/status"},
 	"internal/server/api":                 {"internal/base/model", "internal/server/httpx", "internal/service/entries"},
 }
 

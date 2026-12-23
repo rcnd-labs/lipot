@@ -20,6 +20,7 @@ func (r *Runner) purge(ctx context.Context, clk clocks.Clock, removedServices bo
 	now := clk.Now()
 	res, entryErr := entries.New(r.entries, r.Settings).Purge(ctx, entries.PurgeOptions{Now: now, RemovedServices: removedServices})
 	tokens, tokenErr := r.auth.PurgeTokens(ctx, now)
+	r.metrics.Purged(res.Entries, tokens)
 	return admin.PurgeCounts{Entries: res.Entries, Tokens: tokens}, errors.Join(entryErr, tokenErr)
 }
 

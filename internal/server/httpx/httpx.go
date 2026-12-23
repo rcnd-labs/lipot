@@ -86,7 +86,7 @@ func Error(ctx context.Context, w http.ResponseWriter, err error) {
 
 // Wrap 은 mux 앞에 공통 처리를 둔다. 요청 ID 와 시각을 정하고, 패닉을 복구하고,
 // 없는 경로와 메서드도 오류 JSON 으로 답하고, 요청마다 로그 한 줄을 남긴다.
-func Wrap(clk clocks.Clock, mux *http.ServeMux) http.Handler {
+func Wrap(clk clocks.Clock, mux *http.ServeMux, observers ...Observer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(HeaderRequestID)
 		if !requestIDPattern.MatchString(id) {
@@ -99,7 +99,7 @@ func Wrap(clk clocks.Clock, mux *http.ServeMux) http.Handler {
 		rw := &responseWriter{ResponseWriter: w}
 		w = rw
 		w.Header().Set(HeaderRequestID, ctxs.RequestID(ctx))
-		defer func() { logRequest(ctx, r, rw.status, clk.Now().Sub(started)) }()
+		defer func() { finish(ctx, r, rw.status, clk.Now().Sub(started), observers) }()
 
 		defer func() {
 			if rec := recover(); rec != nil {

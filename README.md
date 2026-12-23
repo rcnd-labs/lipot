@@ -2,7 +2,7 @@
 
 TTL 을 적용할 수 있는 키-값 저장 서버이다. 단일 노드와 sqlite 로 동작한다.
 
-개발 중이다. 항목 API(`touch` 포함), Token 인증, admin API, 만료 정리, `/healthz` 가 동작한다. 메트릭(`/metrics`)은 아직 없다.
+개발 중이다. 항목 API(`touch` 포함), Token 인증, admin API, 만료 정리, `/healthz`, `/metrics` 가 동작한다. 성능 목표는 아직 대상 환경에서 확인하지 않았다.
 
 lipot 은 TLS 를 다루지 않는다. 다른 장비에서 접속하게 열 때는 TLS 를 처리하는 리버스 프록시 뒤에 둔다.
 
@@ -52,3 +52,24 @@ curl -s -X POST $ADMIN/v1/admin/purge -H "$AUTH"                        # 만료
 - **유출된 API Key 를 막을 때** : Key 문자열만 바꾸면 그 `key_id` 로 발급한 Token 은 만료될 때까지 유효하다. 새 `key_id` 로 등록하고 이전 것을 지우거나 `enabled: false` 로 끈다.
 - purge 에 `{"removed_services": true}` 를 주면 설정에서 지운 서비스의 항목을 무제한 항목까지 지운다.
 
+지표는 admin 포트의 `GET /metrics` (Prometheus 형식)에서 읽는다. 인증이 없으므로 admin 포트는 로컬이나 내부망 주소에 둔다.
+
+백업과 복원은 [docs/backup.md](./docs/backup.md) 를 따른다. 실행 중인 DB 파일을 `cp` 로 복사하지 않는다.
+
+## 컨테이너
+
+```sh
+docker build -t lipot .
+docker run -v /etc/lipot:/etc/lipot:ro -v lipot-data:/var/lib/lipot -p 8080:8080 lipot
+```
+
+설정 파일은 `/etc/lipot/app.yaml` 에 둔다. 컨테이너에서는 `server.listen` 을 `":8080"` 으로 하고, DB 와 로그 경로를 `/var/lib/lipot` 아래로 정한다. 실행 계정은 uid 65532 이므로 마운트한 설정 파일을 이 계정이 읽을 수 있어야 한다.
+
+## 부하 시험
+
+```sh
+LIPOT_LOAD_API_KEY=... lipot-load --url http://127.0.0.1:8080 --service svc \
+  --keys 100000 --conns 100 --rate 500 --duration 60s --mix 70:20:10
+```
+
+`--rate` 를 0 으로 하면 응답을 받는 대로 보낸다. 시험용 서비스에서 실행한다. 만든 항목은 지우지 않는다.
