@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 	"time"
@@ -35,9 +36,7 @@ func (c *client) do(ctx context.Context, method, url string, body []byte, header
 	if err != nil {
 		return 0, 0, nil, err
 	}
-	for k, v := range c.headers {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, c.headers)
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
