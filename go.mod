@@ -3,6 +3,7 @@ module github.com/rcnd-labs/lipot
 go 1.27.0
 
 require (
+	github.com/oklog/ulid/v2 v2.1.2
 	github.com/rcnd-labs/rcnd-go v0.11.0
 	modernc.org/sqlite v1.64.0
 )
