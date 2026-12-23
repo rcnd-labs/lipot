@@ -1,0 +1,19 @@
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+
+# rcnd-go 을 함께 고칠 때만 쓰는 replace 설정 (커밋하지 않는다)
+go.local.mod
+go.local.sum
+
+# 로컬 설정과 비밀값
+.env
+config/*-local.yaml
+
+logs/
+data/
+bin/
+/dist/
+.DS_Store
