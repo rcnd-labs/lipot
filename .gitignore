@@ -17,3 +17,7 @@ data/
 bin/
 /dist/
 .DS_Store
+
+# 성능 시험의 Key, 설정, 결과
+perf/.state/
+perf/results/

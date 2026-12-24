@@ -30,6 +30,7 @@ type Config struct {
 	Read     int           // 조회:갱신:생성의 비율
 	Update   int
 	Create   int
+	TTL      int  // 채우기와 생성에 주는 TTL(초). 0 이면 서비스의 기본값
 	Prefill  bool // 측정 전에 Keys 건을 만든다
 }
 
@@ -37,8 +38,8 @@ func (c Config) validate() error {
 	switch {
 	case c.URL == "" || c.Service == "" || c.APIKey == "":
 		return errors.New("url, service, API Key 가 필요하다")
-	case c.Keys <= 0 || c.Size < 0 || c.Conns <= 0 || c.Rate < 0 || c.Duration <= 0:
-		return errors.New("keys, conns, duration 은 양수이고 size, rate 는 0 이상이어야 한다")
+	case c.Keys <= 0 || c.Size < 0 || c.Conns <= 0 || c.Rate < 0 || c.TTL < 0 || c.Duration <= 0:
+		return errors.New("keys, conns, duration 은 양수이고 size, rate, ttl 은 0 이상이어야 한다")
 	case c.Read < 0 || c.Update < 0 || c.Create < 0 || c.Read+c.Update+c.Create == 0:
 		return errors.New("mix 는 0 이상이고 합이 1 이상이어야 한다")
 	}
@@ -66,6 +67,20 @@ type runner struct {
 	client   *client
 	value    []byte
 	versions []atomic.Int64 // 0 이면 아직 모른다
+	lookups  atomic.Int64   // 갱신하기 전에 버전을 알려고 한 조회 수
+}
+
+// ttlHeader 는 TTL 을 지정했을 때 더할 요청 헤더이다.
+func (r *runner) ttlHeader() []string {
+	if r.cfg.TTL == 0 {
+		return nil
+	}
+	return []string{"X-Entry-Ttl", strconv.Itoa(r.cfg.TTL)}
+}
+
+// busy 는 잠시 뒤 다시 보내면 되는 응답이다. (앞단의 요청 제한)
+func busy(status int) bool {
+	return status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable
 }
 
 // Run 은 cfg 의 부하를 주고 결과를 out 에 쓴다. ctx 가 끝나면 그때까지의 결과를 쓴다.
@@ -102,7 +117,11 @@ func (r *runner) prefill(ctx context.Context) error {
 				if i >= r.cfg.Keys {
 					return
 				}
-				status, version, _, err := r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value)
+				status, version, _, err := r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value, r.ttlHeader()...)
+				for attempt := 1; err == nil && busy(status) && attempt <= 20; attempt++ {
+					time.Sleep(time.Duration(attempt) * 50 * time.Millisecond)
+					status, version, _, err = r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value, r.ttlHeader()...)
+				}
 				switch {
 				case err != nil:
 					failed.Store(&err)
@@ -133,8 +152,8 @@ func (r *runner) pick() int {
 	return opCreate
 }
 
-// request 는 요청 하나를 보내고 실패 이름(성공이면 빈 값)을 돌려준다.
-func (r *runner) request(ctx context.Context, op int) string {
+// request 는 요청 하나를 보낸다. failure 는 성공이면 빈 값이고, extra 는 지연에서 뺄 준비 시간이다.
+func (r *runner) request(ctx context.Context, op int) (failure string, extra time.Duration) {
 	i := mrand.IntN(r.cfg.Keys)
 	var status int
 	var err error
@@ -148,7 +167,13 @@ func (r *runner) request(ctx context.Context, op int) string {
 	case opUpdate:
 		version := r.versions[i].Load()
 		if version == 0 { // 버전을 모르면 먼저 읽는다
-			return r.request(ctx, opRead)
+			started := time.Now()
+			status, version, _, err = r.client.do(ctx, http.MethodGet, r.client.base+"/"+key(i), nil)
+			extra = time.Since(started)
+			r.lookups.Add(1)
+			if err != nil || status != http.StatusOK {
+				break
+			}
 		}
 		var next int64
 		status, next, _, err = r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value, "X-Entry-Version", strconv.FormatInt(version, 10))
@@ -159,15 +184,15 @@ func (r *runner) request(ctx context.Context, op int) string {
 			r.versions[i].Store(0)
 		}
 	case opCreate:
-		status, _, _, err = r.client.do(ctx, http.MethodPost, r.client.base, r.value)
+		status, _, _, err = r.client.do(ctx, http.MethodPost, r.client.base, r.value, r.ttlHeader()...)
 	}
 	switch {
 	case err != nil:
-		return "network"
+		return "network", extra
 	case status >= 300:
-		return strconv.Itoa(status)
+		return strconv.Itoa(status), extra
 	}
-	return ""
+	return "", extra
 }
 
 // measure 는 Duration 동안 요청을 보낸다. Rate 가 있으면 지연은 보내려던 시각부터 잰다.
@@ -197,10 +222,10 @@ func (r *runner) measure(ctx context.Context) ([][opCount]sample, time.Duration)
 					}
 				}
 				op := r.pick()
-				failure := r.request(context.WithoutCancel(ctx), op)
+				failure, extra := r.request(context.WithoutCancel(ctx), op)
 				s := &res[op]
 				if failure == "" {
-					s.latencies = append(s.latencies, time.Since(from))
+					s.latencies = append(s.latencies, time.Since(from)-extra)
 					continue
 				}
 				if s.failures == nil {
@@ -246,5 +271,5 @@ func (r *runner) report(out io.Writer, results [][opCount]sample, elapsed time.D
 			name, len(latencies), float64(len(latencies))/elapsed.Seconds(),
 			ms(percentile(latencies, 50)), ms(percentile(latencies, 95)), ms(percentile(latencies, 99)), ms(percentile(latencies, 100)), failures)
 	}
-	fmt.Fprintf(out, "합계  %.0f/s\n", float64(total)/elapsed.Seconds())
+	fmt.Fprintf(out, "합계  %.0f/s  (버전 확인용 조회 %d건 별도)\n", float64(total)/elapsed.Seconds(), r.lookups.Load())
 }

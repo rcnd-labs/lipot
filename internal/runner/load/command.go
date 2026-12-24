@@ -27,6 +27,7 @@ var flags = []struct{ name, key, def, desc string }{
 	{"rate", "load.rate", "0", "초당 요청 수 (0 은 제한 없음)"},
 	{"duration", "load.duration", "30s", "측정 시간"},
 	{"mix", "load.mix", "70:20:10", "조회:갱신:생성 비율"},
+	{"ttl", "load.ttl", "0", "채우기와 생성의 TTL(초), 0 은 서비스 기본값"},
 	{"prefill", "load.prefill", "true", "측정 전에 keys 건을 만든다 (true, false)"},
 }
 
@@ -55,7 +56,7 @@ func parse(get func(key string) string) (Config, error) {
 	}
 	cfg := Config{
 		URL: strings.TrimRight(get("load.url"), "/"), Service: get("load.service"), APIKey: get("load.api_key"),
-		Keys: number("keys"), Size: number("size"), Conns: number("conns"), Rate: number("rate"),
+		Keys: number("keys"), Size: number("size"), Conns: number("conns"), Rate: number("rate"), TTL: number("ttl"),
 	}
 	if d, e := time.ParseDuration(get("load.duration")); e != nil {
 		err = fmt.Errorf("duration: %w", e)
