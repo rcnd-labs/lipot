@@ -1,6 +1,6 @@
 #!/bin/bash
 # 서버 장비에서 lipot 을 다룬다. 작업 디렉토리에 lipot, config/, key.env 가 있어야 한다.
-#   server.sh start [app|nolog] | stop | reset | mem | reload | metrics
+#   server.sh start [설정 이름] | stop | reset | mem | reload | metrics | dropcache | diskread
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -36,6 +36,9 @@ stop)
   rm server.pid
   ;;
 reset) rm -rf data logs server.out ;;
+dropcache) sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null ;; # Linux 전용
+diskread) # 부팅 뒤 디스크에서 읽은 횟수와 양
+  awk '$3 == "sda" { printf "disk_reads=%d disk_read_mb=%d\n", $4, $6 / 2048 }' /proc/diskstats ;;
 mem)
   pid=$(cat server.pid)
   if [ -r "/proc/$pid/status" ]; then grep -E '^Vm(RSS|HWM)' "/proc/$pid/status" | tr -s ' \t' ' ' | tr '\n' ' '; echo

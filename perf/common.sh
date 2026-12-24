@@ -32,6 +32,7 @@ keys() {
 }
 
 # 설정 파일을 만든다. $1 = 파일, $2 = listen, $3 = 데이터 디렉토리, $4 = console_log, $5 = log_base_path
+# READ_CONNS 는 항목 DB 의 읽기 커넥션 수이다. (0 은 CPU 수)
 write_config() {
   # shellcheck disable=SC1091
   . "$STATE/key.env"
@@ -42,14 +43,14 @@ console_log: $4
 log_base_path: "$5"
 server: { listen: "$2", admin_listen: "127.0.0.1:8081" }
 store:
-  entry: { type: sqlite, sqlite: { path: $3/lipot.db } }
+  entry: { type: sqlite, sqlite: { path: $3/lipot.db, read_conns: ${READ_CONNS:-0} } }
   token: { type: sqlite, sqlite: { path: $3/lipot-token.db } }
 admin:
   api_keys: [ { key_id: admin-1, key: "$ADMIN_KEY" } ]
 services:
   - id: perf
     api_keys: [ { key_id: perf-1, key: "$LIPOT_LOAD_API_KEY" } ]
-    max_entries: 2000000
+    max_entries: 10000000
 YAML
   )
 }

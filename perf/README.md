@@ -6,6 +6,7 @@
 perf/vm.sh create     # VM 2대와 서비스 계정 (확인을 받는다)
 perf/vm.sh deploy     # 빌드한 실행 파일, 설정, 시험용 Key 복사
 perf/vm.sh run        # 10만, 100만 건. 결과는 perf/results/<날짜>/
+perf/vm.sh readconns  # 읽기 커넥션 2, 8, 16개 비교 (300만 건, 값 크기 분포)
 # 서버 디스크를 바꾸려면: SERVER_DISK_TYPE=pd-ssd SERVER_DISK_SIZE=100GB perf/vm.sh create
 
 perf/run.sh create    # Cloud Run (확인을 받는다). 부하 장비는 위의 VM 을 쓴다

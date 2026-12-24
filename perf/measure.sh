@@ -1,6 +1,6 @@
 #!/bin/bash
 # 부하 장비에서 부하 하나를 실행한다. 작업 디렉토리에 lipot-load, key.env 가 있어야 한다.
-#   measure.sh <URL> <항목 수> <prefill|target|target1000|max|max1000|expiring>
+#   measure.sh <URL> <항목 수> <prefill|target|target1000|max|max1000|readmax|expiring>
 # Cloud Run 처럼 IAM 인증이 필요하면 ID_TOKEN_AUDIENCE 를 URL 로 준다.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,6 +28,7 @@ target) load --prefill false --conns 100 --rate 2500 --mix 80:14:6 --duration "$
 target1000) load --prefill false --conns 1000 --rate 2500 --mix 80:14:6 --duration "$duration" ;;
 max) load --prefill false --conns 100 --mix 70:20:10 --duration "$duration" ;;
 max1000) load --prefill false --conns 1000 --mix 70:20:10 --duration "$duration" ;;
+readmax) load --prefill false --conns 100 --mix 1:0:0 --duration "$duration" ;; # 조회만, 제한 없음
 expiring) load --prefill false --conns 100 --mix 0:0:1 --ttl 60 --duration 30s ;;
 *) echo "알 수 없는 부하: $scenario"; exit 2 ;;
 esac
