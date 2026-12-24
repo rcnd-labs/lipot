@@ -28,6 +28,7 @@ var flags = []struct{ name, key, def, desc string }{
 	{"duration", "load.duration", "30s", "측정 시간"},
 	{"mix", "load.mix", "70:20:10", "조회:갱신:생성 비율"},
 	{"ttl", "load.ttl", "0", "채우기와 생성의 TTL(초), 0 은 서비스 기본값"},
+	{"http2", "load.http2", "false", "HTTP/2 만 쓴다 (true, false)"},
 	{"prefill", "load.prefill", "true", "측정 전에 keys 건을 만든다 (true, false)"},
 }
 
@@ -67,6 +68,11 @@ func parse(get func(key string) string) (Config, error) {
 		err = fmt.Errorf("prefill 은 true 또는 false 이다")
 	} else {
 		cfg.Prefill = b
+	}
+	if b, e := strconv.ParseBool(get("load.http2")); e != nil {
+		err = fmt.Errorf("http2 는 true 또는 false 이다")
+	} else {
+		cfg.HTTP2 = b
 	}
 	mix := strings.Split(get("load.mix"), ":")
 	if len(mix) != 3 {

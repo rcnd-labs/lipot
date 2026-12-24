@@ -1,5 +1,6 @@
 #!/bin/bash
 # Cloud Run 을 측정한다. 부하는 vm.sh 로 만든 부하 장비에서 준다.  run.sh create | run | delete
+# USE_HTTP2=true run.sh create 는 컨테이너까지 HTTP/2(h2c)로 배포하고, run 은 부하도 HTTP/2 로 준다.
 . "$(dirname "$0")/common.sh"
 
 IMAGE="$REGION-docker.pkg.dev/$PROJECT/$RUN_NAME/lipot:perf"
@@ -19,9 +20,11 @@ create)
   write_config "$STATE/cloudrun.yaml" ":8080" /var/lib/lipot/data true ""
   gc secrets describe "$SECRET" >/dev/null 2>&1 || gc secrets create "$SECRET" --data-file="$STATE/cloudrun.yaml"
   gc secrets add-iam-policy-binding "$SECRET" --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
+  h2flag=--no-use-http2
+  [ "${USE_HTTP2:-false}" = true ] && h2flag=--use-http2
   gc run deploy "$RUN_NAME" --image="$IMAGE" --region="$REGION" --service-account="$SA" \
     --no-allow-unauthenticated --cpu=2 --memory=4Gi --no-cpu-throttling \
-    --min-instances=1 --max-instances=1 --concurrency=1000 \
+    --min-instances=1 --max-instances=1 --concurrency=1000 "$h2flag" \
     --set-secrets="/etc/lipot/app.yaml=$SECRET:latest" --labels=purpose=lipot-perf
   gc run services add-iam-policy-binding "$RUN_NAME" --region="$REGION" --member="serviceAccount:$SA" --role=roles/run.invoker >/dev/null
   ;;
@@ -33,9 +36,9 @@ run)
     echo "# Cloud Run, 항목 $items"
     for scenario in prefill target target1000 max max1000; do
       echo "## $scenario"
-      gc compute ssh "$LOAD_VM" --zone="$ZONE" --quiet --command="ID_TOKEN_AUDIENCE=$url ~/lipot/measure.sh $url $items $scenario"
+      gc compute ssh "$LOAD_VM" --zone="$ZONE" --quiet --command="HTTP2=${USE_HTTP2:-false} ID_TOKEN_AUDIENCE=$url ~/lipot/measure.sh $url $items $scenario"
     done
-  } 2>&1 | tee "$RESULTS/cloudrun-$items.txt"
+  } 2>&1 | tee "$RESULTS/cloudrun-$items-http2-${USE_HTTP2:-false}.txt"
   ;;
 delete)
   confirm "Cloud Run 서비스, Artifact Registry 저장소, Secret, 서비스 계정 $RUN_NAME 을 지운다."

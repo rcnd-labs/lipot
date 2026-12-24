@@ -32,6 +32,7 @@ type Config struct {
 	Create   int
 	TTL      int  // 채우기와 생성에 주는 TTL(초). 0 이면 서비스의 기본값
 	Prefill  bool // 측정 전에 Keys 건을 만든다
+	HTTP2    bool // HTTP/2 만 쓴다
 }
 
 func (c Config) validate() error {
@@ -271,5 +272,5 @@ func (r *runner) report(out io.Writer, results [][opCount]sample, elapsed time.D
 			name, len(latencies), float64(len(latencies))/elapsed.Seconds(),
 			ms(percentile(latencies, 50)), ms(percentile(latencies, 95)), ms(percentile(latencies, 99)), ms(percentile(latencies, 100)), failures)
 	}
-	fmt.Fprintf(out, "합계  %.0f/s  (버전 확인용 조회 %d건 별도)\n", float64(total)/elapsed.Seconds(), r.lookups.Load())
+	fmt.Fprintf(out, "합계  %.0f/s  (버전 확인용 조회 %d건 별도, HTTP/%d)\n", float64(total)/elapsed.Seconds(), r.lookups.Load(), r.client.proto.Load())
 }

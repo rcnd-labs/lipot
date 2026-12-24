@@ -9,3 +9,4 @@
 - 인증 : API Key 로 Token 발급·폐기, 서비스·admin 권한 확인, Token 저장 (SQLite), 요청 로그. 루프백 주소 제한을 없앰
 - 운영 : admin API(재로딩, 정리, App ID 목록, 강제 폐기), 만료 항목·Token 의 주기 정리, TTL 연장(`touch`)
 - 안정화 : 지표(`/metrics`), 부하 생성기(`lipot-load`), 장애 테스트, 백업 가이드, 컨테이너 이미지
+- HTTP/2 (h2c) : 서비스·admin 포트에서 HTTP/1.1 과 함께 받는다. `lipot-load --http2`

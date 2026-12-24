@@ -72,4 +72,6 @@ LIPOT_LOAD_API_KEY=... lipot-load --url http://127.0.0.1:8080 --service svc \
   --keys 100000 --conns 100 --rate 500 --duration 60s --mix 70:20:10
 ```
 
+서비스 포트는 HTTP/1.1 과 TLS 없는 HTTP/2(h2c)를 모두 받는다. 부하를 HTTP/2 로만 주려면 `lipot-load` 에 `--http2 true` 를 더한다.
+
 `--rate` 를 0 으로 하면 응답을 받는 대로 보낸다. 시험용 서비스에서 실행한다. 만든 항목은 지우지 않는다.
