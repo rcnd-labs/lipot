@@ -3,7 +3,7 @@
 # create 와 delete 는 리소스를 만들고 지우므로 실행할 때 확인을 받는다.
 . "$(dirname "$0")/common.sh"
 
-ssh_to() { local vm=$1; shift; gc compute ssh "$vm" --zone="$ZONE" --command="$*"; }
+ssh_to() { local vm=$1; shift; gc compute ssh "$vm" --zone="$ZONE" --quiet --command="$*"; }
 server() { ssh_to "$SERVER_VM" "~/lipot/server.sh $*"; }
 
 case ${1:?create|deploy|run|delete} in
@@ -29,8 +29,8 @@ deploy)
   cp "$ROOT_DIR/dist/linux_amd64/lipot-load" "$PERF_DIR/measure.sh" "$STATE/key.env" "$STATE/load/"
   ssh_to "$SERVER_VM" "mkdir -p -m 700 ~/lipot"
   ssh_to "$LOAD_VM" "mkdir -p -m 700 ~/lipot"
-  gc compute scp --recurse --zone="$ZONE" "$STATE/server/"* "$SERVER_VM:~/lipot/"
-  gc compute scp --recurse --zone="$ZONE" "$STATE/load/"* "$LOAD_VM:~/lipot/"
+  gc compute scp --recurse --quiet --zone="$ZONE" "$STATE/server/"* "$SERVER_VM:~/lipot/"
+  gc compute scp --recurse --quiet --zone="$ZONE" "$STATE/load/"* "$LOAD_VM:~/lipot/"
   ssh_to "$SERVER_VM" "chmod 700 ~/lipot/lipot ~/lipot/server.sh; chmod 600 ~/lipot/key.env"
   ssh_to "$LOAD_VM" "chmod 700 ~/lipot/lipot-load ~/lipot/measure.sh; chmod 600 ~/lipot/key.env"
   ;;

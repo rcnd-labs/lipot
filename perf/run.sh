@@ -33,7 +33,7 @@ run)
     echo "# Cloud Run, 항목 $items"
     for scenario in prefill target target1000 max max1000; do
       echo "## $scenario"
-      gc compute ssh "$LOAD_VM" --zone="$ZONE" --command="ID_TOKEN_AUDIENCE=$url ~/lipot/measure.sh $url $items $scenario"
+      gc compute ssh "$LOAD_VM" --zone="$ZONE" --quiet --command="ID_TOKEN_AUDIENCE=$url ~/lipot/measure.sh $url $items $scenario"
     done
   } 2>&1 | tee "$RESULTS/cloudrun-$items.txt"
   ;;

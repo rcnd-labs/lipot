@@ -4,7 +4,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time*1000'; }
+now_ms() {
+  local ns
+  ns=$(date +%s%N)
+  case $ns in
+  *N) perl -MTime::HiRes=time -e 'printf "%d\n", time*1000' ;; # macOS 의 date
+  *) echo $((ns / 1000000)) ;;
+  esac
+}
 
 case ${1:?명령} in
 start)
