@@ -6,6 +6,7 @@
 perf/vm.sh create     # VM 2대와 서비스 계정 (확인을 받는다)
 perf/vm.sh deploy     # 빌드한 실행 파일, 설정, 시험용 Key 복사
 perf/vm.sh run        # 10만, 100만 건. 결과는 perf/results/<날짜>/
+# 서버 디스크를 바꾸려면: SERVER_DISK_TYPE=pd-ssd SERVER_DISK_SIZE=100GB perf/vm.sh create
 
 perf/run.sh create    # Cloud Run (확인을 받는다). 부하 장비는 위의 VM 을 쓴다
 perf/run.sh run
@@ -32,4 +33,6 @@ perf/vm.sh delete
 ## Cloud Run 결과를 볼 때
 
 - 데이터가 메모리에 있어 인스턴스가 바뀌면 사라진다. 디스크 쓰기가 없으므로 VM 의 쓰기 수치와 비교하지 않는다.
-- HTTP/1 컨테이너 포트는 인스턴스당 초당 800건으로 제한된다. ([Cloud Run 할당량](https://docs.cloud.google.com/run/quotas)) lipot 은 지금 HTTP/1 만 받으며, 2026-12-24 측정에서는 초당 450~630건에 머물렀다. 서버의 처리 시간은 1ms 안팎이어서 서버 앞의 구간이 상한으로 보인다.
+- 컨테이너까지 h2c 로 배포한다(`USE_HTTP2=true perf/run.sh create`). HTTP/1 컨테이너 포트는 요청 수가 제한된다. ([Cloud Run 할당량](https://docs.cloud.google.com/run/quotas)) 2026-12-24 측정에서 HTTP/1 은 초당 약 640건, h2c 는 2,500건 이상이었다.
+- 부하 생성기는 HTTP/1.1 로 준다(기본값). HTTP/2 는 연결 하나에 몰려 초당 800건 안팎에 머물렀다.
+- 부하가 크면 `max-instances=1` 이어도 Cloud Run 이 인스턴스를 교체해 데이터와 Token 이 사라진다. 401·404 가 섞인 결과는 쓰지 않는다.
