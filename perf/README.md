@@ -30,6 +30,18 @@ perf/vm.sh delete
 
 `vm.sh run` 은 여기에 기동 시간, 메모리, 재로딩 시간, 만료 정리 중의 지연, 로그 파일을 끈 상태의 지연을 더 잰다.
 
+## 로컬에서 설정값 비교
+
+```sh
+perf/local.sh setup                 # 빌드, 컨테이너 망과 볼륨, 50만 건 채우기
+perf/local.sh run 4 0 0 --conns 100 --mix 1:0:0 --hot 80:20   # read_conns, mmap_bytes, cache_bytes
+perf/local.sh down                  # 컨테이너, 망, 볼륨 삭제
+```
+
+- Docker 가 프로젝트 폴더에 접근할 수 있어야 한다. macOS 의 권한 창을 허용하지 않으면 컨테이너가 시작되지 않고 기다린다.
+- Docker Desktop 은 디스크 지연이 거의 없어 디스크가 느릴 때의 비교에는 쓸 수 없다.
+- `lipot-load` 의 `--sizes`(값 크기 분포), `--hot`(요청 쏠림)은 부하 장비에서 `measure.sh` 를 실행할 때 `SIZES`, `HOT` 환경변수로 준다.
+
 ## Cloud Run 결과를 볼 때
 
 - 데이터가 메모리에 있어 인스턴스가 바뀌면 사라진다. 디스크 쓰기가 없으므로 VM 의 쓰기 수치와 비교하지 않는다.

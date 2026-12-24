@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cloud Run 을 측정한다. 부하는 vm.sh 로 만든 부하 장비에서 준다.  run.sh create | run | delete
-# USE_HTTP2=true run.sh create 는 컨테이너까지 HTTP/2(h2c)로 배포하고, run 은 부하도 HTTP/2 로 준다.
+# USE_HTTP2=true run.sh create 는 컨테이너까지 HTTP/2(h2c)로 배포하고, 부하는 HTTP/1.1 로 준다.
 . "$(dirname "$0")/common.sh"
 
 IMAGE="$REGION-docker.pkg.dev/$PROJECT/$RUN_NAME/lipot:perf"
@@ -36,7 +36,7 @@ run)
     echo "# Cloud Run, 항목 $items"
     for scenario in prefill target target1000 max max1000; do
       echo "## $scenario"
-      gc compute ssh "$LOAD_VM" --zone="$ZONE" --quiet --command="HTTP2=${USE_HTTP2:-false} ID_TOKEN_AUDIENCE=$url ~/lipot/measure.sh $url $items $scenario"
+      gc compute ssh "$LOAD_VM" --zone="$ZONE" --quiet --command="ID_TOKEN_AUDIENCE=$url ~/lipot/measure.sh $url $items $scenario"
     done
   } 2>&1 | tee "$RESULTS/cloudrun-$items-http2-${USE_HTTP2:-false}.txt"
   ;;

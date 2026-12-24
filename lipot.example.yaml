@@ -16,7 +16,7 @@ store:
       path: ./data/lipot.db
       # 아래 셋은 읽기 성능 조정값이다. 생략하거나 0 이면 기본 동작이다. (바꾸면 재기동해야 한다)
       read_conns: 0             # 읽기 커넥션 수, 0 은 CPU 수 (최대 256)
-      mmap_bytes: 0             # DB 파일을 메모리에 연결해 읽는 크기의 상한, 0 은 끔 (SQLite 가 약 2GB 로 자름)
+      mmap_bytes: 0             # mmap 으로 읽는 크기의 상한, 0 은 끔. DB 가 메모리보다 크면 켜지 않는다
       cache_bytes: 0            # 커넥션 하나의 페이지 캐시, 0 은 SQLite 기본값(약 2MB)
   token:                          # TokenStore: sqlite일 때 항목과 별도 파일 사용. 공유 저장소 N중화 시에는 공유 저장소 사용 권장
     type: sqlite

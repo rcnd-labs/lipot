@@ -89,6 +89,7 @@ run)
     echo "## $n"
     load --prefill false --duration "$DURATION" "$@"
   done
+  docker exec $SRV bash -c "cat /sys/fs/cgroup/io.stat; grep -E '^(file|anon) ' /sys/fs/cgroup/memory.stat"
   docker stats --no-stream --format '서버 메모리 {{.MemUsage}}' $SRV
   docker inspect -f 'OOMKilled={{.State.OOMKilled}} 실행={{.State.Running}}' $SRV
   stop
