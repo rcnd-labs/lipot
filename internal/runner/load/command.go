@@ -23,6 +23,8 @@ var flags = []struct{ name, key, def, desc string }{
 	{"service", "load.service", "", "서비스 ID"},
 	{"keys", "load.keys", "10000", "미리 채워 두는 항목 수"},
 	{"size", "load.size", "4096", "값 크기(바이트)"},
+	{"sizes", "load.sizes", "", "값 크기 분포, 있으면 size 대신 (비율:최소-최대,...)"},
+	{"hot", "load.hot", "", "요청이 몰리는 정도 (요청비율:키비율, 예 80:20), 없으면 고르게"},
 	{"conns", "load.conns", "100", "동시 연결 수"},
 	{"rate", "load.rate", "0", "초당 요청 수 (0 은 제한 없음)"},
 	{"duration", "load.duration", "30s", "측정 시간"},
@@ -73,6 +75,16 @@ func parse(get func(key string) string) (Config, error) {
 		err = fmt.Errorf("http2 는 true 또는 false 이다")
 	} else {
 		cfg.HTTP2 = b
+	}
+	if sizes, e := parseSizes(get("load.sizes")); e != nil {
+		err = e
+	} else {
+		cfg.Sizes = sizes
+	}
+	if ops, keys, e := parseHot(get("load.hot")); e != nil {
+		err = e
+	} else {
+		cfg.HotOps, cfg.HotKeys = ops, keys
 	}
 	mix := strings.Split(get("load.mix"), ":")
 	if len(mix) != 3 {

@@ -62,7 +62,8 @@ func (r *Runner) Prepare(ctx context.Context, _ *apps.BaseAppConf) error {
 	report(ctx, "설정을 읽었다", first)
 
 	r.metrics = status.New()
-	entryDB, err := sqlite.OpenEntry(ctx, first.Store.Entry.Path)
+	entryDB, err := sqlite.OpenEntry(ctx, first.Store.Entry.Path, sqlite.Tuning{ReadConns: first.Store.Entry.ReadConns,
+		MmapBytes: first.Store.Entry.MmapBytes, CacheBytes: first.Store.Entry.CacheBytes})
 	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("항목 저장소: %w", err))
 	}

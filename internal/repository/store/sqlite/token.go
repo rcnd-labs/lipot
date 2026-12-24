@@ -51,7 +51,7 @@ var _ store.TokenStore = (*TokenStore)(nil)
 
 // OpenToken 은 path 의 Token 저장소를 연다.
 func OpenToken(ctx context.Context, path string) (*TokenStore, error) {
-	db, err := openPools(ctx, path, migrationsFor("token"))
+	db, err := openPools(ctx, path, migrationsFor("token"), Tuning{})
 	if err != nil {
 		return nil, err
 	}

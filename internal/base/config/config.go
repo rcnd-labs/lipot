@@ -85,7 +85,7 @@ func Load(src Source) (*model.Snapshot, error) {
 			Listen:      src.Str("server.listen"),
 			AdminListen: l.str("server.admin_listen", DefaultAdminListen),
 		},
-		Store:         model.StoreSettings{Entry: l.backend("store.entry"), Token: l.backend("store.token")},
+		Store:         model.StoreSettings{Entry: l.tuned("store.entry"), Token: l.backend("store.token")},
 		MaxValueBytes: l.positive("limits.max_value_bytes", src.Str("limits.max_value_bytes"), DefaultMaxValueBytes),
 		PurgeInterval: l.duration("purge.interval", src.Str("purge.interval"), DefaultPurgeInterval),
 		TokenTTL:      l.duration("auth.token_ttl", src.Str("auth.token_ttl"), DefaultTokenTTL),
@@ -159,6 +159,27 @@ func (l *loader) str(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// 읽기 커넥션 수의 상한. 커넥션마다 메모리를 쓴다.
+const maxReadConns = 256
+
+// tuned 는 backend 에 sqlite 읽기 커넥션의 조정값을 더해 읽는다.
+func (l *loader) tuned(prefix string) model.Backend {
+	b := l.backend(prefix)
+	number := func(key string) int {
+		name := prefix + ".sqlite." + key
+		v := l.src.Str(name)
+		if v == "0" { // 기본 동작을 적어 둔 것
+			return 0
+		}
+		return l.positive(name, v, 0)
+	}
+	b.ReadConns, b.MmapBytes, b.CacheBytes = number("read_conns"), number("mmap_bytes"), number("cache_bytes")
+	if b.ReadConns > maxReadConns {
+		l.fail("%s.sqlite.read_conns 는 %d 이하여야 한다", prefix, maxReadConns)
+	}
+	return b
 }
 
 func (l *loader) backend(prefix string) model.Backend {

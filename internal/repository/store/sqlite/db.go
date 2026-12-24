@@ -36,11 +36,33 @@ func migrationsFor(name string) fs.FS {
 	return sub
 }
 
+// Tuning 은 읽기 커넥션의 조정값이다. 0 이면 기본 동작이다.
+type Tuning struct {
+	ReadConns  int // 읽기 커넥션 수 (0 은 CPU 수)
+	MmapBytes  int // PRAGMA mmap_size. SQLite 가 약 2GB 로 자른다.
+	CacheBytes int // 커넥션 하나의 PRAGMA cache_size
+}
+
+// readers 는 읽기 커넥션 수와 읽기 커넥션에 더할 DSN 이다.
+func (t Tuning) readers() (conns int, dsn string) {
+	conns, dsn = t.ReadConns, "&_pragma=query_only(1)"
+	if conns <= 0 {
+		conns = runtime.NumCPU()
+	}
+	if t.MmapBytes > 0 {
+		dsn += "&_pragma=mmap_size(" + strconv.Itoa(t.MmapBytes) + ")"
+	}
+	if t.CacheBytes > 0 { // 음수는 KiB 단위이다.
+		dsn += "&_pragma=cache_size(-" + strconv.Itoa(max(1, t.CacheBytes/1024)) + ")"
+	}
+	return conns, dsn
+}
+
 // pools 는 DB 파일 하나의 쓰기 커넥션(1개)과 읽기 커넥션 풀이다.
 type pools struct{ w, r *dbs.DB }
 
 // openPools 는 DB 파일을 열고 스키마를 최신으로 맞춘다. 파일과 디렉토리는 소유자만 읽을 수 있게 만든다.
-func openPools(ctx context.Context, path string, migrations fs.FS) (p pools, err error) {
+func openPools(ctx context.Context, path string, migrations fs.FS, tuning Tuning) (p pools, err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return p, fmt.Errorf("sqlite: create directory: %w", err)
 	}
@@ -68,7 +90,8 @@ func openPools(ctx context.Context, path string, migrations fs.FS) (p pools, err
 	if err = migrate(ctx, p.w, migrations); err != nil {
 		return p, err
 	}
-	p.r, err = connect(dsn+"&_pragma=query_only(1)", runtime.NumCPU())
+	conns, readDSN := tuning.readers()
+	p.r, err = connect(dsn+readDSN, conns)
 	return p, err
 }
 

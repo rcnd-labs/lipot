@@ -22,8 +22,11 @@ type Config struct {
 	Service  string
 	APIKey   string
 	Headers  http.Header
-	Keys     int           // 미리 채워 두고 조회·갱신하는 항목 수
-	Size     int           // 값 크기(바이트)
+	Keys     int         // 미리 채워 두고 조회·갱신하는 항목 수
+	Size     int         // 값 크기(바이트)
+	Sizes    []SizeRange // 있으면 Size 대신 이 분포를 쓴다
+	HotOps   int         // 조회·갱신의 HotOps% 가 키의 HotKeys% 에 몰린다. 0 이면 고르게 고른다
+	HotKeys  int
 	Conns    int           // 동시 연결(작업자) 수
 	Rate     int           // 초당 요청 수. 0 이면 응답을 받는 대로 보낸다
 	Duration time.Duration // 측정 시간
@@ -58,7 +61,8 @@ var opNames = [opCount]string{"조회", "갱신", "생성"}
 
 type sample struct {
 	latencies []time.Duration
-	failures  map[string]int // 상태 코드 또는 "network"
+	bySize    [][]time.Duration // 값 크기 구간별 지연 (분포를 쓸 때)
+	failures  map[string]int    // 상태 코드 또는 "network"
 }
 
 func key(i int) string { return fmt.Sprintf("load:%08d", i) }
@@ -89,7 +93,7 @@ func Run(ctx context.Context, cfg Config, out io.Writer) error {
 	if err := cfg.validate(); err != nil {
 		return err
 	}
-	r := &runner{cfg: cfg, client: newClient(cfg), value: make([]byte, cfg.Size), versions: make([]atomic.Int64, cfg.Keys)}
+	r := &runner{cfg: cfg, client: newClient(cfg), value: make([]byte, cfg.valueCap()), versions: make([]atomic.Int64, cfg.Keys)}
 	_, _ = rand.Read(r.value)
 	if err := r.client.login(ctx, cfg.APIKey); err != nil {
 		return err
@@ -118,10 +122,11 @@ func (r *runner) prefill(ctx context.Context) error {
 				if i >= r.cfg.Keys {
 					return
 				}
-				status, version, _, err := r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value, r.ttlHeader()...)
+				value := r.value[:r.cfg.keySize(i)]
+				status, version, _, err := r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), value, r.ttlHeader()...)
 				for attempt := 1; err == nil && busy(status) && attempt <= 20; attempt++ {
 					time.Sleep(time.Duration(attempt) * 50 * time.Millisecond)
-					status, version, _, err = r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value, r.ttlHeader()...)
+					status, version, _, err = r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), value, r.ttlHeader()...)
 				}
 				switch {
 				case err != nil:
@@ -153,15 +158,18 @@ func (r *runner) pick() int {
 	return opCreate
 }
 
-// request 는 요청 하나를 보낸다. failure 는 성공이면 빈 값이고, extra 는 지연에서 뺄 준비 시간이다.
-func (r *runner) request(ctx context.Context, op int) (failure string, extra time.Duration) {
-	i := mrand.IntN(r.cfg.Keys)
+// request 는 요청 하나를 보낸다. failure 는 성공이면 빈 값이고, size 는 주고받은 값의 크기,
+// extra 는 지연에서 뺄 준비 시간이다.
+func (r *runner) request(ctx context.Context, op int) (failure string, size int, extra time.Duration) {
+	i := r.cfg.pickKey()
 	var status int
 	var err error
 	switch op {
 	case opRead:
 		var version int64
-		status, version, _, err = r.client.do(ctx, http.MethodGet, r.client.base+"/"+key(i), nil)
+		var body []byte
+		status, version, body, err = r.client.do(ctx, http.MethodGet, r.client.base+"/"+key(i), nil)
+		size = len(body)
 		if status == http.StatusOK {
 			r.versions[i].Store(version)
 		}
@@ -177,7 +185,8 @@ func (r *runner) request(ctx context.Context, op int) (failure string, extra tim
 			}
 		}
 		var next int64
-		status, next, _, err = r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value, "X-Entry-Version", strconv.FormatInt(version, 10))
+		size = r.cfg.keySize(i)
+		status, next, _, err = r.client.do(ctx, http.MethodPut, r.client.base+"/"+key(i), r.value[:size], "X-Entry-Version", strconv.FormatInt(version, 10))
 		switch status {
 		case http.StatusOK:
 			r.versions[i].Store(next)
@@ -185,15 +194,16 @@ func (r *runner) request(ctx context.Context, op int) (failure string, extra tim
 			r.versions[i].Store(0)
 		}
 	case opCreate:
-		status, _, _, err = r.client.do(ctx, http.MethodPost, r.client.base, r.value, r.ttlHeader()...)
+		size = r.cfg.sizeFor(mrand.Uint64())
+		status, _, _, err = r.client.do(ctx, http.MethodPost, r.client.base, r.value[:size], r.ttlHeader()...)
 	}
 	switch {
 	case err != nil:
-		return "network", extra
+		return "network", size, extra
 	case status >= 300:
-		return strconv.Itoa(status), extra
+		return strconv.Itoa(status), size, extra
 	}
-	return "", extra
+	return "", size, extra
 }
 
 // measure 는 Duration 동안 요청을 보낸다. Rate 가 있으면 지연은 보내려던 시각부터 잰다.
@@ -223,10 +233,18 @@ func (r *runner) measure(ctx context.Context) ([][opCount]sample, time.Duration)
 					}
 				}
 				op := r.pick()
-				failure, extra := r.request(context.WithoutCancel(ctx), op)
+				failure, size, extra := r.request(context.WithoutCancel(ctx), op)
 				s := &res[op]
 				if failure == "" {
-					s.latencies = append(s.latencies, time.Since(from)-extra)
+					latency := time.Since(from) - extra
+					s.latencies = append(s.latencies, latency)
+					if len(r.cfg.Sizes) > 0 {
+						if s.bySize == nil {
+							s.bySize = make([][]time.Duration, len(r.cfg.Sizes))
+						}
+						b := r.cfg.bucket(size)
+						s.bySize[b] = append(s.bySize[b], latency)
+					}
 					continue
 				}
 				if s.failures == nil {
@@ -250,8 +268,16 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 }
 
 func (r *runner) report(out io.Writer, results [][opCount]sample, elapsed time.Duration) {
-	fmt.Fprintf(out, "동시 %d, 목표 %d req/s(0 은 제한 없음), 값 %d B, 비율 %d:%d:%d, %.1fs\n",
-		r.cfg.Conns, r.cfg.Rate, r.cfg.Size, r.cfg.Read, r.cfg.Update, r.cfg.Create, elapsed.Seconds())
+	value := fmt.Sprintf("%d B", r.cfg.Size)
+	if len(r.cfg.Sizes) > 0 {
+		value = "분포"
+	}
+	hot := "고르게"
+	if r.cfg.HotOps > 0 {
+		hot = fmt.Sprintf("%d%% 가 키 %d%% 에", r.cfg.HotOps, r.cfg.HotKeys)
+	}
+	fmt.Fprintf(out, "동시 %d, 목표 %d req/s(0 은 제한 없음), 값 %s, 키 선택 %s, 비율 %d:%d:%d, %.1fs\n",
+		r.cfg.Conns, r.cfg.Rate, value, hot, r.cfg.Read, r.cfg.Update, r.cfg.Create, elapsed.Seconds())
 	ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 	total := 0
 	for op, name := range opNames {
@@ -271,6 +297,17 @@ func (r *runner) report(out io.Writer, results [][opCount]sample, elapsed time.D
 		fmt.Fprintf(out, "%s  성공 %d  %.0f/s  p50 %.2fms  p95 %.2fms  p99 %.2fms  최대 %.2fms  실패 %v\n",
 			name, len(latencies), float64(len(latencies))/elapsed.Seconds(),
 			ms(percentile(latencies, 50)), ms(percentile(latencies, 95)), ms(percentile(latencies, 99)), ms(percentile(latencies, 100)), failures)
+		for b, size := range r.cfg.Sizes {
+			var group []time.Duration
+			for i := range results {
+				if results[i][op].bySize != nil {
+					group = append(group, results[i][op].bySize[b]...)
+				}
+			}
+			slices.Sort(group)
+			fmt.Fprintf(out, "  %s %d~%dB  성공 %d  p50 %.2fms  p99 %.2fms\n",
+				name, size.Min, size.Max, len(group), ms(percentile(group, 50)), ms(percentile(group, 99)))
+		}
 	}
 	fmt.Fprintf(out, "합계  %.0f/s  (버전 확인용 조회 %d건 별도, HTTP/%d)\n", float64(total)/elapsed.Seconds(), r.lookups.Load(), r.client.proto.Load())
 }

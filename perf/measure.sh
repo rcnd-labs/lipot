@@ -17,8 +17,8 @@ if [ -n "${ID_TOKEN_AUDIENCE:-}" ]; then
 fi
 ulimit -n 65536 2>/dev/null || true
 
-# HTTP2=true 로 실행하면 HTTP/2 만 쓴다.
-load() { ./lipot-load --url "$url" --service perf --keys "$keys" --http2 "${HTTP2:-false}" "$@"; }
+# HTTP2=true 로 실행하면 HTTP/2 만 쓴다. SIZES 는 값 크기 분포, HOT 은 요청이 몰리는 정도이다.
+load() { ./lipot-load --url "$url" --service perf --keys "$keys" --http2 "${HTTP2:-false}" --sizes "${SIZES:-}" --hot "${HOT:-}" "$@"; }
 
 # target : 조회 2,000 + 갱신 350 + 생성 150 = 초당 2,500 (성능 목표의 조회 2,000, 쓰기 500)
 # max    : 조회:갱신:생성 70:20:10, 제한 없음
