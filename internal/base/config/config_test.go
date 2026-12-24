@@ -145,15 +145,15 @@ func TestSecretIsNotPrinted(t *testing.T) {
 func TestTuningSettings(t *testing.T) {
 	root := valid()
 	entry := root["store"].(m)["entry"].(m)["sqlite"].(m)
-	entry["read_conns"], entry["mmap_bytes"], entry["cache_bytes"] = "8", "268435456", "0"
+	entry["read_conns"], entry["cache_bytes"] = "8", "0"
 	s, err := Load(source(root))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := s.Store.Entry; b.ReadConns != 8 || b.MmapBytes != 1<<28 || b.CacheBytes != 0 {
+	if b := s.Store.Entry; b.ReadConns != 8 || b.CacheBytes != 0 {
 		t.Errorf("%+v", b)
 	}
-	for key, bad := range map[string]string{"read_conns": "257", "mmap_bytes": "-1", "cache_bytes": "8MB"} {
+	for key, bad := range map[string]string{"read_conns": "257", "cache_bytes": "8MB"} {
 		root := valid()
 		root["store"].(m)["entry"].(m)["sqlite"].(m)[key] = bad
 		if _, err := Load(source(root)); err == nil {

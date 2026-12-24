@@ -1,7 +1,7 @@
 #!/bin/bash
 # 로컬 Linux 컨테이너에서 읽기 설정값을 비교한다. 값끼리의 비교에만 쓰고 목표 충족 여부는 판단하지 않는다.
 #   local.sh setup            실행 파일 빌드, 컨테이너 망과 볼륨 생성, 데이터 채우기
-#   local.sh run <read_conns> <mmap_bytes> <cache_bytes> [부하 옵션...]
+#   local.sh run <read_conns> <cache_bytes> [부하 옵션...]
 #       페이지 캐시에서 DB 파일을 내리고 서버를 띄운 뒤 부하를 두 번 준다(cold, second)
 #   local.sh down             컨테이너, 망, 볼륨 삭제
 set -euo pipefail
@@ -14,7 +14,7 @@ SIZES=${SIZES:-40:1-256,30:257-1024,20:1025-4096,10:4097-32768}
 SERVER_CPUS=${SERVER_CPUS:-2} SERVER_MEMORY=${SERVER_MEMORY:-768m}
 DURATION=${DURATION:-30s}
 
-config() { # read_conns mmap_bytes cache_bytes
+config() { # read_conns cache_bytes
   . "$STATE/key.env"
   (umask 077 && cat >"$STATE/app.yaml" <<YAML
 app_id: lipot-perf
@@ -23,7 +23,7 @@ console_log: false
 log_base_path: ""
 server: { listen: "0.0.0.0:8080", admin_listen: "127.0.0.1:8081" }
 store:
-  entry: { type: sqlite, sqlite: { path: /data/lipot.db, read_conns: $1, mmap_bytes: $2, cache_bytes: $3 } }
+  entry: { type: sqlite, sqlite: { path: /data/lipot.db, read_conns: $1, cache_bytes: $2 } }
   token: { type: sqlite, sqlite: { path: /data/lipot-token.db } }
 admin:
   api_keys: [ { key_id: admin-1, key: $ADMIN_KEY } ]
@@ -57,7 +57,7 @@ load() {
     /app/lipot-load --url http://$SRV:8080 --service perf --keys "$KEYS" --sizes "$SIZES" "$@"
 }
 
-# DB 파일을 페이지 캐시에서 내린다. (서버를 멈춘 뒤에 해야 mmap 으로 연결한 부분까지 내려간다)
+# DB 파일을 페이지 캐시에서 내린다. (서버를 멈춘 뒤에 한다)
 drop_cache() {
   docker run --rm -v $VOL:/data $IMAGE bash -c \
     'sync; for f in /data/*; do dd if="$f" iflag=nocache count=0 status=none; done; fincore /data/lipot.db'
@@ -73,7 +73,7 @@ setup)
   docker network create $NET >/dev/null 2>&1 || true
   docker volume create $VOL >/dev/null
   stop
-  config 0 0 0
+  config 0 0
   start
   load --conns 64 --duration 1s --rate 100
   docker exec $SRV du -sh /data
@@ -81,8 +81,8 @@ setup)
   ;;
 run)
   stop
-  config "${2:?read_conns}" "${3:?mmap_bytes}" "${4:?cache_bytes}"
-  shift 4
+  config "${2:?read_conns}" "${3:?cache_bytes}"
+  shift 3
   drop_cache | tail -1
   start
   for n in cold second; do

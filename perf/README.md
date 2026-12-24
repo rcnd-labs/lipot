@@ -34,7 +34,7 @@ perf/vm.sh delete
 
 ```sh
 perf/local.sh setup                 # 빌드, 컨테이너 망과 볼륨, 50만 건 채우기
-perf/local.sh run 4 0 0 --conns 100 --mix 1:0:0 --hot 80:20   # read_conns, mmap_bytes, cache_bytes
+perf/local.sh run 4 0 --conns 100 --mix 1:0:0 --hot 80:20   # read_conns, cache_bytes
 perf/local.sh down                  # 컨테이너, 망, 볼륨 삭제
 ```
 

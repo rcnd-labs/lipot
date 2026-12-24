@@ -175,7 +175,7 @@ func (l *loader) tuned(prefix string) model.Backend {
 		}
 		return l.positive(name, v, 0)
 	}
-	b.ReadConns, b.MmapBytes, b.CacheBytes = number("read_conns"), number("mmap_bytes"), number("cache_bytes")
+	b.ReadConns, b.CacheBytes = number("read_conns"), number("cache_bytes")
 	if b.ReadConns > maxReadConns {
 		l.fail("%s.sqlite.read_conns 는 %d 이하여야 한다", prefix, maxReadConns)
 	}

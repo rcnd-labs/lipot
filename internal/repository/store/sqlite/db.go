@@ -39,7 +39,6 @@ func migrationsFor(name string) fs.FS {
 // Tuning 은 읽기 커넥션의 조정값이다. 0 이면 기본 동작이다.
 type Tuning struct {
 	ReadConns  int // 읽기 커넥션 수 (0 은 CPU 수)
-	MmapBytes  int // PRAGMA mmap_size. SQLite 가 약 2GB 로 자른다.
 	CacheBytes int // 커넥션 하나의 PRAGMA cache_size
 }
 
@@ -48,9 +47,6 @@ func (t Tuning) readers() (conns int, dsn string) {
 	conns, dsn = t.ReadConns, "&_pragma=query_only(1)"
 	if conns <= 0 {
 		conns = runtime.NumCPU()
-	}
-	if t.MmapBytes > 0 {
-		dsn += "&_pragma=mmap_size(" + strconv.Itoa(t.MmapBytes) + ")"
 	}
 	if t.CacheBytes > 0 { // 음수는 KiB 단위이다.
 		dsn += "&_pragma=cache_size(-" + strconv.Itoa(max(1, t.CacheBytes/1024)) + ")"
