@@ -311,8 +311,9 @@ func (m *Manager) Touch(ctx context.Context, in TouchInput) (model.EntryMeta, er
 	return m.store.Touch(ctx, req)
 }
 
-// purgeBatch 는 한 번의 저장소 쓰기로 지우는 최대 건수이다. 사이사이에 다른 쓰기가 끼어든다.
-const purgeBatch = 500
+// purgeBatch 는 한 번의 저장소 쓰기로 지우는 최대 건수이다. 가득 찬 묶음 뒤에는 그 묶음에 걸린
+// 시간만큼 쉰다. 정리가 쓰기를 차지하는 시간을 절반 아래로 두어 다른 쓰기의 지연을 줄인다.
+const purgeBatch = 100
 
 // PurgeOptions 는 정리의 범위이다.
 type PurgeOptions struct {
@@ -333,10 +334,16 @@ func (m *Manager) Purge(ctx context.Context, opts PurgeOptions) (PurgeResult, er
 				return err
 			}
 			// 시작한 묶음은 끝까지 지운다.
+			started := time.Now()
 			n, err := purge(context.WithoutCancel(ctx))
 			res.Entries += n
 			if err != nil || n < purgeBatch {
 				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Since(started)):
 			}
 		}
 	}
