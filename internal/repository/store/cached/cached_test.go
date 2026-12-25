@@ -123,9 +123,7 @@ func TestNoStaleValueAfterUpdate(t *testing.T) {
 		key := "k" + strconv.Itoa(i)
 		create(t, s, key, time.Hour)
 		done := make(chan struct{})
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				select {
 				case <-done:
@@ -137,10 +135,8 @@ func TestNoStaleValueAfterUpdate(t *testing.T) {
 					}
 				}
 			}
-		}()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		})
+		wg.Go(func() {
 			defer close(done)
 			for v := int64(1); v <= updates; v++ {
 				if _, err := s.Update(context.Background(), model.UpdateRequest{
@@ -154,7 +150,7 @@ func TestNoStaleValueAfterUpdate(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }
