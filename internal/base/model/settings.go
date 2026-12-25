@@ -9,6 +9,7 @@ import (
 type Snapshot struct {
 	Server        ServerSettings
 	Store         StoreSettings
+	ReadCache     ReadCacheSettings
 	MaxValueBytes int // 서비스가 정할 수 있는 값 크기의 상한
 	PurgeInterval time.Duration
 	TokenTTL      time.Duration
@@ -30,6 +31,20 @@ type ServerSettings struct {
 
 // StoreSettings 는 재기동해야 바뀌는 항목이다.
 type StoreSettings struct{ Entry, Token Backend }
+
+// ReadCacheSettings 는 키 단건 조회 캐시의 설정이다. 바꾸려면 재시작해야 한다.
+type ReadCacheSettings struct {
+	Enabled  bool
+	TTL      time.Duration // 캐시에 두는 최대 시간
+	MaxBytes int           // 캐시 전체의 크기 상한
+}
+
+// CacheStats 는 조회 캐시의 지표이다.
+type CacheStats struct {
+	Hits, Misses, Evictions uint64
+	Bytes                   int64
+	Items                   int
+}
 
 // Backend 는 저장소 구현의 선택이다.
 type Backend struct {

@@ -39,11 +39,12 @@ type Metrics struct {
 	mu       sync.Mutex
 	requests map[labels]uint64 // api, status
 	latency  map[string]*histogram
-	issued   map[string]uint64 // Token 종류
-	authFail map[string]uint64 // 오류 코드
-	reloads  map[string]uint64 // ok, fail
-	purged   map[string]uint64 // entry, token
-	stores   map[labels]uint64 // store, op
+	issued   map[string]uint64       // Token 종류
+	authFail map[string]uint64       // 오류 코드
+	reloads  map[string]uint64       // ok, fail
+	purged   map[string]uint64       // entry, token
+	stores   map[labels]uint64       // store, op
+	cache    func() model.CacheStats // 조회 캐시를 쓰지 않으면 nil
 }
 
 func New() *Metrics {
@@ -58,6 +59,9 @@ var authCodes = []model.Code{
 	model.CodeAPIKeyInvalid, model.CodeTokenMissing, model.CodeTokenInvalid, model.CodeTokenExpired,
 	model.CodeTokenReplaced, model.CodePermissionDenied, model.CodeServiceMismatch,
 }
+
+// SetCache 는 조회 캐시의 지표를 읽는 함수를 둔다. 요청을 받기 전에 부른다.
+func (m *Metrics) SetCache(stats func() model.CacheStats) { m.cache = stats }
 
 // Observe 는 요청의 결과를 센다.
 func (m *Metrics) Observe(r Request) {
@@ -177,6 +181,22 @@ func (m *Metrics) Write(ctx context.Context, w io.Writer, entries EntryCounter) 
 	counter("lipot_config_reload_total", "Configuration reloads.", "result", m.reloads)
 	counter("lipot_purge_deleted_total", "Records deleted by purge.", "kind", m.purged)
 	pairs("lipot_store_errors_total", "Failed store operations.", "store", "op", m.stores)
+	if m.cache != nil {
+		c := m.cache()
+		for _, v := range []struct {
+			name, kind, help string
+			value            int64
+		}{
+			{"lipot_read_cache_hits_total", "counter", "Reads served from the cache.", int64(c.Hits)},
+			{"lipot_read_cache_misses_total", "counter", "Reads not found in the cache.", int64(c.Misses)},
+			{"lipot_read_cache_evictions_total", "counter", "Entries evicted for space.", int64(c.Evictions)},
+			{"lipot_read_cache_bytes", "gauge", "Estimated size of cached entries.", c.Bytes},
+			{"lipot_read_cache_items", "gauge", "Cached entries.", int64(c.Items)},
+		} {
+			head(v.name, v.kind, v.help)
+			_, _ = fmt.Fprintf(w, "%s %d\n", v.name, v.value)
+		}
+	}
 	return nil
 }
 

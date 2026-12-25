@@ -161,3 +161,28 @@ func TestTuningSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestReadCacheSettings(t *testing.T) {
+	s, err := Load(source(valid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := s.ReadCache; c.Enabled || c.TTL != DefaultReadCacheTTL || c.MaxBytes != DefaultReadCacheBytes {
+		t.Errorf("기본값: %+v", c)
+	}
+	root := valid()
+	root["read_cache"] = m{"enabled": "true", "ttl": "30s", "max_bytes": "1048576"}
+	if s, err = Load(source(root)); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.ReadCache; !c.Enabled || c.TTL != 30*time.Second || c.MaxBytes != 1<<20 {
+		t.Errorf("%+v", c)
+	}
+	for key, bad := range map[string]string{"enabled": "yes please", "ttl": "0s", "max_bytes": "64MB"} {
+		root := valid()
+		root["read_cache"] = m{key: bad}
+		if _, err := Load(source(root)); err == nil {
+			t.Errorf("read_cache.%s=%s 는 오류여야 한다", key, bad)
+		}
+	}
+}
