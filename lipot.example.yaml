@@ -24,6 +24,12 @@ store:
     type: sqlite
     sqlite:
       path: ./data/lipot-token.db
+# 조회 캐시 : 키 단건 조회의 결과를 메모리에 둔다. 바꾸면 재기동해야 한다.
+# 조회가 적은 키에 크게 몰릴 때만 켠다. 프로세스 메모리는 max_bytes 의 약 2.5배가 더 든다.
+read_cache:
+  enabled: false                # 기본 끔
+  ttl: 60s                      # 캐시에 두는 최대 시간. 항목의 만료가 먼저면 만료를 따른다
+  max_bytes: 67108864           # 캐시 전체의 크기 상한 (64MiB)
 limits:
   max_value_bytes: 1048576      # 서비스별 max_value_bytes로 설정 가능한 최대값 (전체 공통)
 purge:
