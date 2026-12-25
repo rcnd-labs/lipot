@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/oklog/ulid/v2 v2.1.2
-	github.com/rcnd-labs/rcnd-go v0.12.1
+	github.com/rcnd-labs/rcnd-go v0.12.2
 	modernc.org/sqlite v1.64.0
 )
 

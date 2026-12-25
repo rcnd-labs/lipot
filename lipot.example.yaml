@@ -5,6 +5,9 @@ stage: prod                      # 필수: 실행 환경
 console_log: false               # 선택
 log_base_path: ./logs            # 선택
 log_prefix: lipot               # 선택
+log_rotate: daily                # 선택: none(기본), daily, hourly
+log_max_files: 14                # 선택: 보관할 로그 파일 수, 0(기본)은 제한 없음
+log_max_size: 100MB              # 선택: 파일 하나의 최대 크기, 0(기본)은 제한 없음
 
 server:
   listen: ":8080"
