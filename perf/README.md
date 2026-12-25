@@ -49,3 +49,13 @@ perf/local.sh down                  # 컨테이너, 망, 볼륨 삭제
 - 컨테이너까지 h2c 로 배포한다(`USE_HTTP2=true perf/run.sh create`). HTTP/1 컨테이너 포트는 요청 수가 제한된다. ([Cloud Run 할당량](https://docs.cloud.google.com/run/quotas)) 2026-12-24 측정에서 HTTP/1 은 초당 약 640건, h2c 는 2,500건 이상이었다.
 - 부하 생성기는 HTTP/1.1 로 준다(기본값). HTTP/2 는 연결 하나에 몰려 초당 800건 안팎에 머물렀다.
 - 부하가 크면 `max-instances=1` 이어도 Cloud Run 이 인스턴스를 교체해 데이터와 Token 이 사라진다. 401·404 가 섞인 결과는 쓰지 않는다.
+
+## VM 등급별 성능
+
+```sh
+export SERVER_VM=lipot-perf-server-micro LOAD_VM=lipot-perf-load-micro
+SERVER_TYPE=e2-micro perf/vm.sh create && perf/vm.sh deploy
+python3 perf/tier.py micro      # micro | medium | standard2
+python3 perf/sustained.py micro # 10분 지속 부하 확인 (v0.5 성능 기준값)
+perf/vm.sh delete
+```

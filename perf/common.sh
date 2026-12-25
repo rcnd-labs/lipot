@@ -4,8 +4,8 @@ set -euo pipefail
 PROJECT=${PROJECT:-rcnd-dev-project}
 REGION=${REGION:-asia-northeast3}
 ZONE=${ZONE:-asia-northeast3-a}
-SERVER_VM=lipot-perf-server
-LOAD_VM=lipot-perf-load
+SERVER_VM=${SERVER_VM:-lipot-perf-server}
+LOAD_VM=${LOAD_VM:-lipot-perf-load}
 RUN_NAME=lipot-perf                 # Cloud Run 서비스, Artifact Registry 저장소, 서비스 계정
 SECRET=lipot-perf-config
 SA="$RUN_NAME@$PROJECT.iam.gserviceaccount.com"
