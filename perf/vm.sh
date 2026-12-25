@@ -14,9 +14,9 @@ server() { ssh_to "$SERVER_VM" "~/lipot/server.sh $*"; }
 
 case ${1:?create|deploy|run|delete} in
 create)
-  confirm "VM 2대($SERVER_VM e2-standard-2, $LOAD_VM e2-standard-4, 디스크는 서버 $SERVER_DISK_TYPE $SERVER_DISK_SIZE, 부하 pd-balanced 50GB)와 서비스 계정 $RUN_NAME 을 만든다. VM 은 8시간 뒤 자동 삭제된다."
+  confirm "VM 2대($SERVER_VM ${SERVER_TYPE:-e2-standard-2}, $LOAD_VM e2-standard-4, 디스크는 서버 $SERVER_DISK_TYPE $SERVER_DISK_SIZE, 부하 pd-balanced 50GB)와 서비스 계정 $RUN_NAME 을 만든다. VM 은 8시간 뒤 자동 삭제된다."
   gc iam service-accounts describe "$SA" >/dev/null 2>&1 || gc iam service-accounts create "$RUN_NAME" --display-name="lipot 성능 시험"
-  for spec in "$SERVER_VM e2-standard-2 $SERVER_DISK_TYPE $SERVER_DISK_SIZE" "$LOAD_VM e2-standard-4 pd-balanced 50GB"; do
+  for spec in "$SERVER_VM ${SERVER_TYPE:-e2-standard-2} $SERVER_DISK_TYPE $SERVER_DISK_SIZE" "$LOAD_VM e2-standard-4 pd-balanced 50GB"; do
     read -r name type disk size <<<"$spec"
     gc compute instances create "$name" --zone="$ZONE" --machine-type="$type" \
       --image-family=debian-12 --image-project=debian-cloud \

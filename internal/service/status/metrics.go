@@ -15,7 +15,7 @@ import (
 )
 
 // buckets 는 지연 히스토그램의 상한(초)이다.
-var buckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
+var buckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.03, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
 
 type histogram struct {
 	counts []uint64 // buckets 와 같은 순서이며 누적하지 않은 값

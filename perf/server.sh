@@ -51,6 +51,7 @@ reload)
     -d '{"app_id":"perf","instance_id":"reload"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
   curl -sf -o /dev/null -w 'reload %{time_total}s\n' -X POST http://127.0.0.1:8081/v1/admin/reload -H "Authorization: Bearer $token"
   ;;
+latency) curl -sf http://127.0.0.1:8081/metrics | grep -E '^lipot_request_duration_seconds_(bucket|count)' ;;
 metrics) curl -sf http://127.0.0.1:8081/metrics | grep -E '^lipot_(entries|purge_deleted|store_errors)' ;;
 *) echo "알 수 없는 명령: $1"; exit 2 ;;
 esac
