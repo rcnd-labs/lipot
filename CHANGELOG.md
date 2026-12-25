@@ -12,3 +12,4 @@
 - HTTP/2 (h2c) : 서비스·admin 포트에서 HTTP/1.1 과 함께 받는다. `lipot-load --http2`
 - 읽기 성능 조정값 `store.entry.sqlite.read_conns`, `cache_bytes`. 읽기 커넥션 수의 기본값은 CPU 수와 8 중 큰 값. `lipot-load --sizes`(값 크기 분포), `--hot`(요청 쏠림), 크기 구간별 지연
 - 만료 정리 묶음을 500건에서 100건으로 줄이고 묶음 사이에 쉼 (정리 중의 쓰기 지연). 지연 히스토그램에 30ms 구간 추가
+- `rcnd-go` v0.12.2 : 로그 파일 분할과 보관 (`log_rotate`, `log_max_files`, `log_max_size`)
