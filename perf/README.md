@@ -56,5 +56,6 @@ perf/local.sh down                  # 컨테이너, 망, 볼륨 삭제
 export SERVER_VM=lipot-perf-server-micro LOAD_VM=lipot-perf-load-micro
 SERVER_TYPE=e2-micro perf/vm.sh create && perf/vm.sh deploy
 python3 perf/tier.py micro      # micro | medium | standard2
+python3 perf/sustained.py micro # 10분 지속 부하 확인 (v0.5 성능 기준값)
 perf/vm.sh delete
 ```
