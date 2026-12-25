@@ -182,8 +182,13 @@ func Start(ctx context.Context, listen string, h http.Handler, onFail func()) (*
 		return nil, fmt.Errorf("httpx: listen %s: %w", listen, err)
 	}
 	base := context.WithoutCancel(ctx)
+	// TLS 없이 HTTP/2 (h2c) 도 받는다. Cloud Run 은 h2c 로 연결해야 HTTP/1 의 요청 수 제한이 없다.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
 	s := &Server{addr: ln.Addr(), srv: &http.Server{
 		Handler:           h,
+		Protocols:         protocols,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readWriteTimeout,
 		WriteTimeout:      readWriteTimeout,

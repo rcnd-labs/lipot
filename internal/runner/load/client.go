@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,11 +20,20 @@ type client struct {
 	token   string
 	headers http.Header // 모든 요청에 더한다 (예: 앞단의 인증)
 	http    *http.Client
+	proto   atomic.Int32 // 마지막 응답의 HTTP 주 버전 (결과에 적는다)
 }
 
 func newClient(cfg Config) *client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// DefaultTransport 를 복제하면 TLS 에서 h2 를 제안하는 설정이 따라오므로 새로 만든다.
+	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}
 	transport.MaxIdleConns, transport.MaxIdleConnsPerHost, transport.MaxConnsPerHost = cfg.Conns, cfg.Conns, cfg.Conns
+	// 프로토콜을 정해 둔다. 정하지 않으면 https 주소에서 HTTP/2 가 되어 연결 하나에 요청이 몰린다.
+	// HTTP2 이면 http 주소는 h2c, https 주소는 HTTP/2 만 쓴다. 아니면 연결을 Conns 개까지 여는 HTTP/1.1 이다.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(!cfg.HTTP2)
+	protocols.SetHTTP2(cfg.HTTP2)
+	protocols.SetUnencryptedHTTP2(cfg.HTTP2)
+	transport.Protocols = protocols
 	return &client{
 		root: cfg.URL, base: cfg.URL + "/v1/services/" + cfg.Service + "/entries", headers: cfg.Headers,
 		http: &http.Client{Transport: transport, Timeout: 30 * time.Second},
@@ -48,6 +58,7 @@ func (c *client) do(ctx context.Context, method, url string, body []byte, header
 		return 0, 0, nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
+	c.proto.Store(int32(res.ProtoMajor))
 	out, err := io.ReadAll(res.Body)
 	if err != nil {
 		return 0, 0, nil, err

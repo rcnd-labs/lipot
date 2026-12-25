@@ -35,6 +35,9 @@ type StoreSettings struct{ Entry, Token Backend }
 type Backend struct {
 	Type string
 	Path string
+	// 아래 둘은 sqlite 의 읽기 커넥션 조정값이다. 0 이면 기본 동작이다.
+	ReadConns  int // 읽기 커넥션 수 (0 은 기본값)
+	CacheBytes int // 커넥션 하나의 페이지 캐시 크기
 }
 
 // Service 는 서비스 하나의 설정이다.

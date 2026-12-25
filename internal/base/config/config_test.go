@@ -141,3 +141,23 @@ func TestSecretIsNotPrinted(t *testing.T) {
 		t.Errorf("Key 원문이 출력된다: %s", out)
 	}
 }
+
+func TestTuningSettings(t *testing.T) {
+	root := valid()
+	entry := root["store"].(m)["entry"].(m)["sqlite"].(m)
+	entry["read_conns"], entry["cache_bytes"] = "8", "0"
+	s, err := Load(source(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := s.Store.Entry; b.ReadConns != 8 || b.CacheBytes != 0 {
+		t.Errorf("%+v", b)
+	}
+	for key, bad := range map[string]string{"read_conns": "257", "cache_bytes": "8MB"} {
+		root := valid()
+		root["store"].(m)["entry"].(m)["sqlite"].(m)[key] = bad
+		if _, err := Load(source(root)); err == nil {
+			t.Errorf("%s=%s 는 오류여야 한다", key, bad)
+		}
+	}
+}

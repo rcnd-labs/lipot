@@ -23,10 +23,14 @@ var flags = []struct{ name, key, def, desc string }{
 	{"service", "load.service", "", "서비스 ID"},
 	{"keys", "load.keys", "10000", "미리 채워 두는 항목 수"},
 	{"size", "load.size", "4096", "값 크기(바이트)"},
+	{"sizes", "load.sizes", "", "값 크기 분포, 있으면 size 대신 (비율:최소-최대,...)"},
+	{"hot", "load.hot", "", "요청이 몰리는 정도 (요청비율:키비율, 예 80:20), 없으면 고르게"},
 	{"conns", "load.conns", "100", "동시 연결 수"},
 	{"rate", "load.rate", "0", "초당 요청 수 (0 은 제한 없음)"},
 	{"duration", "load.duration", "30s", "측정 시간"},
 	{"mix", "load.mix", "70:20:10", "조회:갱신:생성 비율"},
+	{"ttl", "load.ttl", "0", "채우기와 생성의 TTL(초), 0 은 서비스 기본값"},
+	{"http2", "load.http2", "false", "HTTP/2 만 쓴다 (true, false)"},
 	{"prefill", "load.prefill", "true", "측정 전에 keys 건을 만든다 (true, false)"},
 }
 
@@ -55,7 +59,7 @@ func parse(get func(key string) string) (Config, error) {
 	}
 	cfg := Config{
 		URL: strings.TrimRight(get("load.url"), "/"), Service: get("load.service"), APIKey: get("load.api_key"),
-		Keys: number("keys"), Size: number("size"), Conns: number("conns"), Rate: number("rate"),
+		Keys: number("keys"), Size: number("size"), Conns: number("conns"), Rate: number("rate"), TTL: number("ttl"),
 	}
 	if d, e := time.ParseDuration(get("load.duration")); e != nil {
 		err = fmt.Errorf("duration: %w", e)
@@ -66,6 +70,21 @@ func parse(get func(key string) string) (Config, error) {
 		err = fmt.Errorf("prefill 은 true 또는 false 이다")
 	} else {
 		cfg.Prefill = b
+	}
+	if b, e := strconv.ParseBool(get("load.http2")); e != nil {
+		err = fmt.Errorf("http2 는 true 또는 false 이다")
+	} else {
+		cfg.HTTP2 = b
+	}
+	if sizes, e := parseSizes(get("load.sizes")); e != nil {
+		err = e
+	} else {
+		cfg.Sizes = sizes
+	}
+	if ops, keys, e := parseHot(get("load.hot")); e != nil {
+		err = e
+	} else {
+		cfg.HotOps, cfg.HotKeys = ops, keys
 	}
 	mix := strings.Split(get("load.mix"), ":")
 	if len(mix) != 3 {

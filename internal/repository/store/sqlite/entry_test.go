@@ -181,7 +181,7 @@ func TestMigrate(t *testing.T) {
 	// 실패한 마이그레이션은 남지 않는다.
 	p, err := openPools(context.Background(), filepath.Join(t.TempDir(), "a.db"), fstest.MapFS{
 		"0001_a.sql": {Data: []byte("CREATE TABLE a (x); CREATE TABLE broken (")},
-	})
+	}, Tuning{})
 	if err == nil {
 		_ = p.close()
 		t.Fatal("오류가 없다")
