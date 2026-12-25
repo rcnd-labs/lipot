@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/rcnd-labs/rcnd-go/dbs"
@@ -27,5 +28,11 @@ func TestTuning(t *testing.T) {
 	}
 	if got := s.db.r.Stats().MaxOpenConnections; got != 3 {
 		t.Errorf("읽기 커넥션 %d, want 3", got)
+	}
+}
+
+func TestDefaultReadConns(t *testing.T) {
+	if got, _ := (Tuning{}).readers(); got != max(8, runtime.NumCPU()) {
+		t.Errorf("기본 읽기 커넥션 %d", got)
 	}
 }

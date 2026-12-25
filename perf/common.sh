@@ -32,7 +32,7 @@ keys() {
 }
 
 # 설정 파일을 만든다. $1 = 파일, $2 = listen, $3 = 데이터 디렉토리, $4 = console_log, $5 = log_base_path
-# READ_CONNS 는 항목 DB 의 읽기 커넥션 수이다. (0 은 CPU 수)
+# READ_CONNS 는 항목 DB 의 읽기 커넥션 수이다. (0 은 기본값 : CPU 수와 8 중 큰 값)
 write_config() {
   # shellcheck disable=SC1091
   . "$STATE/key.env"

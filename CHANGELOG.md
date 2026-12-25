@@ -10,4 +10,4 @@
 - 운영 : admin API(재로딩, 정리, App ID 목록, 강제 폐기), 만료 항목·Token 의 주기 정리, TTL 연장(`touch`)
 - 안정화 : 지표(`/metrics`), 부하 생성기(`lipot-load`), 장애 테스트, 백업 가이드, 컨테이너 이미지
 - HTTP/2 (h2c) : 서비스·admin 포트에서 HTTP/1.1 과 함께 받는다. `lipot-load --http2`
-- 읽기 성능 조정값 `store.entry.sqlite.read_conns`, `cache_bytes`. `lipot-load --sizes`(값 크기 분포), `--hot`(요청 쏠림), 크기 구간별 지연
+- 읽기 성능 조정값 `store.entry.sqlite.read_conns`, `cache_bytes`. 읽기 커넥션 수의 기본값은 CPU 수와 8 중 큰 값. `lipot-load --sizes`(값 크기 분포), `--hot`(요청 쏠림), 크기 구간별 지연

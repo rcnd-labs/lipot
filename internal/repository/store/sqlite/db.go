@@ -36,9 +36,13 @@ func migrationsFor(name string) fs.FS {
 	return sub
 }
 
+// minReadConns 는 읽기 커넥션 수 기본값의 하한이다. 디스크를 기다리는 커넥션은 CPU 를 쓰지 않으므로
+// CPU 가 적어도 여러 읽기를 동시에 진행한다.
+const minReadConns = 8
+
 // Tuning 은 읽기 커넥션의 조정값이다. 0 이면 기본 동작이다.
 type Tuning struct {
-	ReadConns  int // 읽기 커넥션 수 (0 은 CPU 수)
+	ReadConns  int // 읽기 커넥션 수 (0 은 CPU 수와 minReadConns 중 큰 값)
 	CacheBytes int // 커넥션 하나의 PRAGMA cache_size
 }
 
@@ -46,7 +50,7 @@ type Tuning struct {
 func (t Tuning) readers() (conns int, dsn string) {
 	conns, dsn = t.ReadConns, "&_pragma=query_only(1)"
 	if conns <= 0 {
-		conns = runtime.NumCPU()
+		conns = max(minReadConns, runtime.NumCPU())
 	}
 	if t.CacheBytes > 0 { // 음수는 KiB 단위이다.
 		dsn += "&_pragma=cache_size(-" + strconv.Itoa(max(1, t.CacheBytes/1024)) + ")"
