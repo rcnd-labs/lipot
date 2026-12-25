@@ -31,7 +31,7 @@ const (
 
 	storeTypeSQLite = "sqlite"
 
-	DefaultReadCacheTTL   = time.Minute
+	DefaultReadCacheTTL   = 30 * time.Minute
 	DefaultReadCacheBytes = 64 << 20
 )
 
