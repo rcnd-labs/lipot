@@ -34,6 +34,9 @@ deploy)
   for n in $CONNS; do
     READ_CONNS=$n write_config "$STATE/server/config/app-$n.yaml" "0.0.0.0:8080" ./data false ./logs
   done
+  for mb in ${CACHE_MB:-}; do
+    READ_CACHE_MB=$mb write_config "$STATE/server/config/cache-$mb.yaml" "0.0.0.0:8080" ./data false ./logs
+  done
   cp "$ROOT_DIR/dist/linux_amd64/lipot" "$PERF_DIR/server.sh" "$STATE/key.env" "$STATE/server/"
   cp "$ROOT_DIR/dist/linux_amd64/lipot-load" "$PERF_DIR/measure.sh" "$STATE/key.env" "$STATE/load/"
   ssh_to "$SERVER_VM" "mkdir -p -m 700 ~/lipot"

@@ -23,6 +23,7 @@ var allowed = map[string][]string{
 	"internal/base/model":                 {},
 	"internal/base/config":                {"internal/base/model"},
 	"internal/repository/store":           {"internal/base/model"},
+	"internal/repository/store/cached":    {"internal/base/model", "internal/repository/store"},
 	"internal/repository/store/sqlite":    {"internal/base/model", "internal/repository/store"},
 	"internal/repository/store/storetest": {"internal/base/model", "internal/repository/store"},
 	"internal/service/settings":           {"internal/base/model", "internal/repository/store"},

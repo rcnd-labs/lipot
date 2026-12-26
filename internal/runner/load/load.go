@@ -294,9 +294,9 @@ func (r *runner) report(out io.Writer, results [][opCount]sample, elapsed time.D
 		}
 		slices.Sort(latencies)
 		total += len(latencies)
-		fmt.Fprintf(out, "%s  성공 %d  %.0f/s  p50 %.2fms  p95 %.2fms  p99 %.2fms  최대 %.2fms  실패 %v\n",
+		fmt.Fprintf(out, "%s  성공 %d  %.0f/s  p50 %.2fms  p95 %.2fms  p99 %.2fms  p99.9 %.2fms  최대 %.2fms  실패 %v\n",
 			name, len(latencies), float64(len(latencies))/elapsed.Seconds(),
-			ms(percentile(latencies, 50)), ms(percentile(latencies, 95)), ms(percentile(latencies, 99)), ms(percentile(latencies, 100)), failures)
+			ms(percentile(latencies, 50)), ms(percentile(latencies, 95)), ms(percentile(latencies, 99)), ms(percentile(latencies, 99.9)), ms(percentile(latencies, 100)), failures)
 		for b, size := range r.cfg.Sizes {
 			var group []time.Duration
 			for i := range results {

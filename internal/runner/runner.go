@@ -16,6 +16,7 @@ import (
 	"github.com/rcnd-labs/lipot/internal/base/config"
 	"github.com/rcnd-labs/lipot/internal/base/model"
 	"github.com/rcnd-labs/lipot/internal/repository/store"
+	"github.com/rcnd-labs/lipot/internal/repository/store/cached"
 	"github.com/rcnd-labs/lipot/internal/repository/store/sqlite"
 	"github.com/rcnd-labs/lipot/internal/server/admin"
 	"github.com/rcnd-labs/lipot/internal/server/api"
@@ -67,7 +68,17 @@ func (r *Runner) Prepare(ctx context.Context, _ *apps.BaseAppConf) error {
 	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("항목 저장소: %w", err))
 	}
-	r.entries = r.metrics.Entries(entryDB)
+	var entryStore store.EntryStore = entryDB
+	if c := first.ReadCache; c.Enabled {
+		withCache, err := cached.New(entryDB, c.TTL, int64(c.MaxBytes))
+		if err != nil {
+			return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("조회 캐시: %w", err))
+		}
+		r.metrics.SetCache(withCache.CacheStats)
+		entryStore = withCache
+		logs.InfoContext(ctx, "조회 캐시를 쓴다", logs.Any("ttl", c.TTL.String()), logs.Any("max_bytes", c.MaxBytes))
+	}
+	r.entries = r.metrics.Entries(entryStore)
 	tokenDB, err := sqlite.OpenToken(ctx, first.Store.Token.Path)
 	if err != nil {
 		return apps.NewExitError(apps.ExitCodeFail, fmt.Errorf("Token 저장소: %w", err))

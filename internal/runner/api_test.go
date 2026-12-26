@@ -12,6 +12,8 @@ import (
 
 	"github.com/rcnd-labs/rcnd-go/clocks"
 
+	"github.com/rcnd-labs/lipot/internal/repository/store"
+	"github.com/rcnd-labs/lipot/internal/repository/store/cached"
 	"github.com/rcnd-labs/lipot/internal/repository/store/sqlite"
 )
 
@@ -22,14 +24,26 @@ type reply struct {
 }
 
 // 조립한 핸들러와 sqlite 로 생성 → 조회 → 목록 → 갱신 → 삭제를 HTTP 로 실행한다. (M3 완료 기준)
+// 조회 캐시를 켠 조립도 같은 결과여야 한다.
 func TestEntryAPI(t *testing.T) {
+	t.Run("캐시 끔", func(t *testing.T) { testEntryAPI(t, false) })
+	t.Run("캐시 켬", func(t *testing.T) { testEntryAPI(t, true) })
+}
+
+func testEntryAPI(t *testing.T, withCache bool) {
 	db, err := sqlite.OpenEntry(t.Context(), filepath.Join(t.TempDir(), "lipot.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	clk := clocks.NewFakeClock(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
-	r := newTestRunner(t, db, clk)
+	var entries store.EntryStore = db
+	if withCache {
+		if entries, err = cached.New(db, time.Hour, 1<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := newTestRunner(t, entries, clk)
 	service, admin := r.handlers(clk)
 	srv := httptest.NewServer(service)
 	t.Cleanup(srv.Close)

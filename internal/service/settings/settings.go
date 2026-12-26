@@ -29,7 +29,7 @@ func New(first *model.Snapshot, reload Loader) *Manager {
 func (m *Manager) Current() *model.Snapshot { return m.current.Load() }
 
 // Reload 는 설정을 다시 읽어 바꾼다. 실패하면 CONFIG_INVALID 이고 기존 설정을 유지한다.
-// 서버와 저장소 항목의 변경은 반영하지 않고 경고로 돌려준다.
+// 서버, 저장소, 조회 캐시 항목의 변경은 반영하지 않고 경고로 돌려준다.
 func (m *Manager) Reload() ([]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -46,6 +46,10 @@ func (m *Manager) Reload() ([]string, error) {
 	if next.Store != old.Store {
 		next.Store = old.Store
 		next.Warnings = append(next.Warnings, "store 항목의 변경은 재기동해야 반영된다")
+	}
+	if next.ReadCache != old.ReadCache {
+		next.ReadCache = old.ReadCache
+		next.Warnings = append(next.Warnings, "read_cache 항목의 변경은 재기동해야 반영된다")
 	}
 	m.current.Store(next)
 	return next.Warnings, nil

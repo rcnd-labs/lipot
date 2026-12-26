@@ -30,6 +30,9 @@ const (
 	DefaultMaxEntries    = 100000
 
 	storeTypeSQLite = "sqlite"
+
+	DefaultReadCacheTTL   = 30 * time.Minute
+	DefaultReadCacheBytes = 64 << 20
 )
 
 var (
@@ -74,7 +77,7 @@ func Load(src Source) (*model.Snapshot, error) {
 		}
 	}
 	// 영역 전체가 문자열로 덮이면(같은 이름의 환경변수 등) 내용이 조용히 사라지므로 거부한다.
-	for _, key := range []string{"server", "store", "limits", "purge", "auth", "service_defaults", "admin", "services"} {
+	for _, key := range []string{"server", "store", "read_cache", "limits", "purge", "auth", "service_defaults", "admin", "services"} {
 		if src.Str(key) != "" {
 			l.fail("%s 는 값 하나가 아니라 설정 영역이어야 한다 (같은 이름의 환경변수가 있는지 확인한다)", key)
 		}
@@ -85,7 +88,12 @@ func Load(src Source) (*model.Snapshot, error) {
 			Listen:      src.Str("server.listen"),
 			AdminListen: l.str("server.admin_listen", DefaultAdminListen),
 		},
-		Store:         model.StoreSettings{Entry: l.tuned("store.entry"), Token: l.backend("store.token")},
+		Store: model.StoreSettings{Entry: l.tuned("store.entry"), Token: l.backend("store.token")},
+		ReadCache: model.ReadCacheSettings{
+			Enabled:  l.boolean("read_cache.enabled", src.Str("read_cache.enabled"), false),
+			TTL:      l.duration("read_cache.ttl", src.Str("read_cache.ttl"), DefaultReadCacheTTL),
+			MaxBytes: l.positive("read_cache.max_bytes", src.Str("read_cache.max_bytes"), DefaultReadCacheBytes),
+		},
 		MaxValueBytes: l.positive("limits.max_value_bytes", src.Str("limits.max_value_bytes"), DefaultMaxValueBytes),
 		PurgeInterval: l.duration("purge.interval", src.Str("purge.interval"), DefaultPurgeInterval),
 		TokenTTL:      l.duration("auth.token_ttl", src.Str("auth.token_ttl"), DefaultTokenTTL),

@@ -33,6 +33,7 @@ keys() {
 
 # 설정 파일을 만든다. $1 = 파일, $2 = listen, $3 = 데이터 디렉토리, $4 = console_log, $5 = log_base_path
 # READ_CONNS 는 항목 DB 의 읽기 커넥션 수이다. (0 은 기본값 : CPU 수와 8 중 큰 값)
+# READ_CACHE_MB 는 조회 캐시 크기(MiB)이다. 0 이면 끈다.
 write_config() {
   # shellcheck disable=SC1091
   . "$STATE/key.env"
@@ -45,6 +46,7 @@ server: { listen: "$2", admin_listen: "127.0.0.1:8081" }
 store:
   entry: { type: sqlite, sqlite: { path: $3/lipot.db, read_conns: ${READ_CONNS:-0} } }
   token: { type: sqlite, sqlite: { path: $3/lipot-token.db } }
+read_cache: { enabled: $([ "${READ_CACHE_MB:-0}" = 0 ] && echo false || echo true), ttl: 30m, max_bytes: $(( ${READ_CACHE_MB:-0} > 0 ? ${READ_CACHE_MB:-0} * 1048576 : 1 )) }
 admin:
   api_keys: [ { key_id: admin-1, key: "$ADMIN_KEY" } ]
 services:

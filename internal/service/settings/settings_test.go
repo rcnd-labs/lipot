@@ -22,12 +22,13 @@ func TestReload(t *testing.T) {
 	}
 
 	fail = nil
-	next = &model.Snapshot{Server: model.ServerSettings{Listen: ":2"}, MaxValueBytes: 2}
+	next = &model.Snapshot{Server: model.ServerSettings{Listen: ":2"}, MaxValueBytes: 2,
+		ReadCache: model.ReadCacheSettings{Enabled: true}}
 	warnings, err := m.Reload()
-	if err != nil || len(warnings) != 1 {
+	if err != nil || len(warnings) != 2 {
 		t.Fatalf("warnings=%v err=%v", warnings, err)
 	}
-	if got := m.Current(); got.Server.Listen != ":1" || got.MaxValueBytes != 2 {
+	if got := m.Current(); got.Server.Listen != ":1" || got.ReadCache.Enabled || got.MaxValueBytes != 2 {
 		t.Errorf("구조 항목은 유지하고 나머지는 반영한다: %+v %d", got.Server, got.MaxValueBytes)
 	}
 }
