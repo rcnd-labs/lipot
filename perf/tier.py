@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-PROJECT = os.environ.get("PROJECT", "rcnd-dev-project")
+PROJECT = os.environ["PROJECT"]  # GCP 프로젝트 ID
 ZONE = os.environ.get("ZONE", "asia-northeast3-a")
 SERVER = os.environ["SERVER_VM"]
 LOAD = os.environ["LOAD_VM"]

@@ -103,6 +103,7 @@ curl -i -X DELETE $ENTRIES/config:a -H "$AUTH"                                  
 - "저장 항목"은 시험할 때 미리 저장해 둔 데이터 수이고, `건/s` 는 초당 처리한 요청 수이다.
 - 조건 : v0.5, 디스크 `pd-balanced` 50GB, 조회 80%·갱신 14%·생성 6%, 값 1B~32KB 분포, 조회의 80%가 키의 20%에 몰림, 동시 100, 캐시 끔. 조합마다 한 번 잰 값이다.
 - 처리량은 장비와 디스크의 영향이 크다. 사용할 환경에서 확인한다.
+- 측정 조건과 지연, SQLite·PostgreSQL 비교, 디스크가 병목인 조건은 [성능 시험 보고](./docs/performance.md) 를 본다.
 
 ## 조회 캐시
 
@@ -120,6 +121,7 @@ read_cache:
 - `ttl` 은 자주 읽는 키가 다시 읽히는 간격보다 훨씬 길게 둔다. 갱신·삭제·만료는 다음 조회에 바로 반영되므로 길게 두어도 옛 값이 나오지 않는다.
 - 적중률은 `/metrics` 의 `lipot_read_cache_hits_total`, `lipot_read_cache_misses_total` 로 확인한다.
 - lipot 을 거치지 않고 DB 파일을 고치면 캐시에 반영되지 않는다.
+- 켤 조건, `ttl`·`max_bytes` 정하는 법, 메모리 어림은 [조회 캐시 설정·튜닝 가이드](./docs/cache-tuning.md) 를 본다.
 
 ## 문서
 
@@ -128,6 +130,8 @@ read_cache:
 | [lipot.example.yaml](./lipot.example.yaml) | 모든 설정 항목 |
 | [docs/operations.md](./docs/operations.md) | 설치(systemd, 컨테이너), 운영, 업그레이드, 문제 확인 |
 | [docs/backup.md](./docs/backup.md) | 백업과 복원 |
+| [docs/cache-tuning.md](./docs/cache-tuning.md) | 조회 캐시 설정·튜닝 가이드 |
+| [docs/performance.md](./docs/performance.md) | 성능 시험 보고 |
 | [CHANGELOG.md](./CHANGELOG.md) | 변경 이력 |
 
 ## 개발
@@ -143,3 +147,7 @@ make dist    # linux amd64, arm64 실행 파일
 LIPOT_LOAD_API_KEY=$API_KEY bin/lipot-load --url http://127.0.0.1:8080 --service svc \
   --keys 100000 --conns 100 --rate 500 --duration 60s --mix 70:20:10
 ```
+
+## 라이선스
+
+[MIT](./LICENSE)

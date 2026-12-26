@@ -53,7 +53,7 @@ func TestCrashWriter(t *testing.T) {
 	wg.Wait()
 }
 
-// 쓰는 도중 프로세스가 죽어도(SIGKILL) 저장했다고 답한 항목은 남고 DB 는 온전하다. (NFR-R1, R2)
+// 쓰는 도중 프로세스가 죽어도(SIGKILL) 저장했다고 답한 항목은 남고 DB 는 온전하다.
 func TestKilledProcess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lipot.db")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCrashWriter$")
