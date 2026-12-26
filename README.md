@@ -1,100 +1,145 @@
 # lipot
 
-TTL 을 적용할 수 있는 키-값 저장 서버이다. 단일 노드와 sqlite 로 동작한다.
+TTL 을 적용할 수 있는 키-값 저장 서버이다. 서비스가 상태나 설정 값을 서버 사이에서 공유할 때, 별도의 RDB 없이 HTTP API 로 저장하고 읽는다. 실행 파일 하나와 설정 파일 하나로 동작하며 저장에는 SQLite 를 쓴다.
 
-개발 중이다. 항목 API(`touch` 포함), Token 인증, admin API, 만료 정리, `/healthz`, `/metrics` 가 동작한다. 성능 목표는 아직 대상 환경에서 확인하지 않았다.
+> v1.0 이전이다. API 와 설정은 바뀔 수 있다.
 
-lipot 은 TLS 를 다루지 않는다. 다른 장비에서 접속하게 열 때는 TLS 를 처리하는 리버스 프록시 뒤에 둔다.
+## 기능
 
-## 빌드와 실행
+- **항목 API** : 생성(키 지정 또는 발급), 조회, 메타 정보 조회, 갱신, TTL 연장, 삭제, 키 접두어·태그 목록
+- **수명** : 서비스별 기본·최대 TTL, sliding TTL, 만료 없는 보관, 만료 정리
+- **동시 갱신** : 버전을 확인하는 갱신만 받아, 다른 쪽의 변경을 덮어쓰지 않는다
+- **인증** : API Key 로 Token 을 발급받아 호출한다. 서비스마다 데이터가 나뉜다
+- **운영** : 설정 reload, admin API, `/healthz`, Prometheus 지표, 온라인 백업
+- **조회 캐시** (선택) : 자주 읽는 항목을 메모리에 둔다
+
+## 알맞지 않은 경우
+
+- 여러 노드로 나눠 가용성을 확보해야 할 때 (**단일 노드**이다)
+- 값의 내용으로 검색하거나 일부만 고쳐야 할 때 (값은 해석하지 않는 바이트이다)
+- 저장 데이터를 암호화해야 할 때 (**DB 파일에 값과 Token 이 그대로 저장된다.** 설정 파일의 API Key 도 원문이다)
+- lipot 은 TLS 를 다루지 않는다. 다른 장비에서 접속하게 열 때는 TLS 를 처리하는 리버스 프록시 뒤에 둔다
+
+## 빠른 시작
+
+Go 1.27 이상과 `curl`, `jq` 가 필요하다.
 
 ```sh
-make check   # 빌드, vet, gofmt, 테스트
-make run     # config/app.yaml 로 실행
+git clone https://github.com/rcnd-labs/lipot.git && cd lipot
+make build
+
+export API_KEY=$(openssl rand -hex 32)
+mkdir -p config && cat > config/app-local.yaml <<YAML
+app_id: lipot-local
+stage: local
+server: { listen: "127.0.0.1:8080" }
+store:
+  entry: { type: sqlite, sqlite: { path: ./data/lipot.db } }
+  token: { type: sqlite, sqlite: { path: ./data/lipot-token.db } }
+services:
+  - id: svc
+    api_keys: [ { key_id: svc-1, key: "$API_KEY" } ]
+YAML
+
+bin/lipot --configName app-local
 ```
 
-설정 항목은 [lipot.example.yaml](./lipot.example.yaml) 을 본다. Key 가 든 설정은 `config/app-local.yaml` 에 두고 `make run ARGS="--configName app-local"` 로 실행한다. (커밋되지 않는다)
-
-## 호출 예
-
-`config/app-local.yaml` 에 서비스 ID `svc` 와 그 API Key 를 정의한 경우이다. Key 는 `openssl rand -hex 32` 로 만든다.
+다른 터미널에서 호출한다. (`API_KEY` 는 위에서 만든 값이다)
 
 ```sh
-# Token 발급 (app_id 는 서버마다 다르게, instance_id 는 기동할 때마다 다르게 정한다)
+# Token 발급 : app_id 는 서버마다 다르게, instance_id 는 기동할 때마다 다르게 정한다
 TOKEN=$(curl -s -X POST http://127.0.0.1:8080/v1/auth/token -H "X-Api-Key: $API_KEY" \
   -d '{"app_id":"my-app","instance_id":"run-1"}' | jq -r .token)
 AUTH="Authorization: Bearer $TOKEN"
 ENTRIES=http://127.0.0.1:8080/v1/services/svc/entries
 
-curl -i -X PUT $ENTRIES/config:a -H "$AUTH" -H 'X-Entry-Tags: env=dev' --data-binary 'hello'
-curl -i $ENTRIES/config:a -H "$AUTH"
-curl -i -X PUT $ENTRIES/config:a -H "$AUTH" -H 'X-Entry-Version: 1' --data-binary 'world'
-curl -i "$ENTRIES?prefix=config:" -H "$AUTH"
-curl -i -X DELETE $ENTRIES/config:a -H "$AUTH"
-curl -i -X DELETE http://127.0.0.1:8080/v1/auth/token -H "$AUTH"
+curl -i -X PUT $ENTRIES/config:a -H "$AUTH" -H 'X-Entry-Tags: env=dev' --data-binary 'hello'   # 생성
+curl -i $ENTRIES/config:a -H "$AUTH"                                                          # 조회
+curl -i -X PUT $ENTRIES/config:a -H "$AUTH" -H 'X-Entry-Version: 1' --data-binary 'world'     # 갱신
+curl -i "$ENTRIES?prefix=config:" -H "$AUTH"                                                  # 목록
+curl -i -X DELETE $ENTRIES/config:a -H "$AUTH"                                                # 삭제
 ```
 
-## 운영
+## API
 
-admin API 는 admin 포트에서 admin Key 로 발급한 Token 으로 호출한다.
+값은 요청·응답 본문의 바이트이고, 속성은 `X-Entry-*` 헤더로 주고받는다. 서비스 API 는 `Authorization: Bearer <token>` 이 필요하다. `{base}` 는 `/v1/services/{serviceId}/entries` 이다.
 
-```sh
-ADMIN=http://127.0.0.1:8081
-AUTH="Authorization: Bearer $(curl -s -X POST $ADMIN/v1/auth/token -H "X-Api-Key: $ADMIN_KEY" \
-  -d '{"app_id":"ops","instance_id":"run-1"}' | jq -r .token)"
+| 메서드와 경로 | 기능 |
+|---|---|
+| `POST /v1/auth/token` | Token 발급 (`X-Api-Key`, 본문 `app_id`, `instance_id`) |
+| `DELETE /v1/auth/token` | Token 폐기 |
+| `POST {base}` | 키를 발급받아 생성 |
+| `PUT {base}/{key}` | `X-Entry-Version` 이 없으면 생성, 있으면 갱신 |
+| `GET {base}/{key}` | 값 조회 |
+| `GET {base}/{key}/meta` | 메타 정보 조회 |
+| `POST {base}/{key}/touch` | TTL 연장 |
+| `DELETE {base}/{key}` | 삭제 |
+| `GET {base}?prefix=&tag=&limit=&cursor=` | 접두어·태그 목록 (`prefix` 나 `tag` 가 있어야 한다) |
+| `GET /healthz` | 상태 확인 (인증 없음) |
 
-curl -s -X POST $ADMIN/v1/admin/reload -H "$AUTH"                       # 설정 파일 다시 읽기
-curl -s $ADMIN/v1/admin/services/svc/apps -H "$AUTH"                    # App ID 목록
-curl -s -X DELETE $ADMIN/v1/admin/services/svc/apps/my-app/token -H "$AUTH"   # 강제 폐기
-curl -s -X POST $ADMIN/v1/admin/purge -H "$AUTH"                        # 만료 정리를 지금 실행
-```
+| 헤더 | 내용 |
+|---|---|
+| `X-Entry-Version` | 버전. 갱신할 때 알고 있는 값을 보낸다 |
+| `X-Entry-Ttl` | 수명(초). `0` 은 만료 없음(허용한 서비스만) |
+| `X-Entry-Tags` | `env=prod,team=billing` |
+| `X-Entry-Key`, `X-Entry-Expires-At`, `X-Entry-Checksum` | 응답 : 키, 만료 시각, 값의 CRC32C |
 
-- **유출된 API Key 를 막을 때** : Key 문자열만 바꾸면 그 `key_id` 로 발급한 Token 은 만료될 때까지 유효하다. 새 `key_id` 로 등록하고 이전 것을 지우거나 `enabled: false` 로 끈다.
-- purge 에 `{"removed_services": true}` 를 주면 설정에서 지운 서비스의 항목을 무제한 항목까지 지운다.
+- 오류는 `{"code": "VERSION_CONFLICT", "message": "..."}` 형태의 JSON 이다.
+- 키는 영문·숫자·`.`·`_`·`-`·`:`, 256자까지이다. 태그는 항목당 10개까지이다.
+- 삭제하거나 만료된 키를 다시 만들면 버전이 1부터 시작한다. 오래 보관한 버전으로 갱신하지 않는다.
+- admin API(설정 reload, 정리, Token 관리)는 별도 포트를 쓴다. [설치와 운영](./docs/operations.md#6-운영-작업) 을 본다.
+- 서비스 포트와 admin 포트는 HTTP/1.1 과 TLS 없는 HTTP/2(h2c)를 모두 받는다.
 
-지표는 admin 포트의 `GET /metrics` (Prometheus 형식)에서 읽는다. 인증이 없으므로 admin 포트는 로컬이나 내부망 주소에 둔다.
+## 성능
 
-백업과 복원은 [docs/backup.md](./docs/backup.md) 를 따른다. 실행 중인 DB 파일을 `cp` 로 복사하지 않는다.
+10분 지속 부하에서 **조회 p99 10ms, 쓰기 p99 30ms** 를 지킨 요청량이다.
+
+| VM (GCP) | CPU, 메모리 | 저장 항목 10만 건 | 저장 항목 100만 건 |
+|---|---|---|---|
+| `e2-micro` | 공유 2 vCPU (지속 0.25), 1GB | 200건/s | 200건/s |
+| `e2-medium` | 공유 2 vCPU (지속 1), 4GB | 500건/s | 500건/s |
+| `e2-standard-2` | 2 vCPU, 8GB | 2,000건/s | 1,000건/s |
+
+- "저장 항목"은 시험할 때 미리 저장해 둔 데이터 수이고, `건/s` 는 초당 처리한 요청 수이다.
+- 조건 : v0.5, 디스크 `pd-balanced` 50GB, 조회 80%·갱신 14%·생성 6%, 값 1B~32KB 분포, 조회의 80%가 키의 20%에 몰림, 동시 100, 캐시 끔. 조합마다 한 번 잰 값이다.
+- 처리량은 장비와 디스크의 영향이 크다. 사용할 환경에서 확인한다.
 
 ## 조회 캐시
 
-키 단건 조회의 결과를 메모리에 두어 저장소 읽기를 줄인다. **기본은 끔**이며 설정 `read_cache` 로 켠다. ([예시 설정](./lipot.example.yaml))
+키 단건 조회의 결과를 메모리에 둔다. **기본은 끔**이다.
 
-- 갱신, 삭제, 만료, 정리의 결과는 캐시를 켜도 다음 조회에 바로 반영된다. 목록과 메타 조회는 담지 않는다.
-- **조회가 적은 키에 크게 몰릴 때만 효과가 있다.** 시험(메모리 4GB, 200만 건)에서 조회의 95%가 키의 5%에 몰리면 지속 처리량이 초당 1,000건에서 1,500건으로 늘었고, 80%가 20%에 몰리면 늘지 않았다. (TTL 30분으로 잰 값이며 TTL 이 짧으면 효과가 작을 수 있다)
-- **프로세스 메모리는 `max_bytes` 의 약 2.5배가 더 든다.** 캐시가 메모리를 쓰면 OS 가 파일을 담아 둘 메모리는 줄어든다.
-- 적중률은 `/metrics` 의 `lipot_read_cache_hits_total` 과 `lipot_read_cache_misses_total` 로 확인한다.
-- lipot 프로세스를 거치지 않고 DB 파일을 고치면 캐시에 반영되지 않는다.
-
-## 로그
-
-lipot 은 요청마다 로그 한 줄을 남긴다. **기본값은 파일을 나누지도 지우지도 않으므로** 운영에서는 다음을 정한다. ([예시 설정](./lipot.example.yaml))
-
-| 키 | 뜻 |
-|---|---|
-| `log_rotate` | 파일을 나누는 주기 : `none`(기본), `daily`, `hourly` |
-| `log_max_files` | 보관할 파일 수(현재 파일 포함). 넘으면 오래된 것부터 지운다. 0 은 제한 없음 |
-| `log_max_size` | 파일 하나의 최대 크기(`100MB` 등). 넘으면 `.1`, `.2` 파일로 이어 쓴다. 0 은 제한 없음 |
-
-- 디스크 사용량의 상한은 대략 `log_max_files × log_max_size` 이다. 둘을 함께 정해야 한다. 예시 값이면 약 1.4GB 이다.
-- 요청이 많으면 파일 수 상한이 하루도 안 돼 찰 수 있다. 로그를 오래 보관해야 하면 별도 수집기를 쓴다.
-
-## 컨테이너
-
-```sh
-docker build -t lipot .
-docker run -v /etc/lipot:/etc/lipot:ro -v lipot-data:/var/lib/lipot -p 8080:8080 lipot
+```yaml
+read_cache:
+  enabled: true
+  ttl: 30m              # 캐시에 두는 최대 시간
+  max_bytes: 67108864   # 크기 상한 (64MiB)
 ```
 
-설정 파일은 `/etc/lipot/app.yaml` 에 둔다. 컨테이너에서는 `server.listen` 을 `":8080"` 으로 하고, DB 와 로그 경로를 `/var/lib/lipot` 아래로 정한다. 실행 계정은 uid 65532 이므로 마운트한 설정 파일을 이 계정이 읽을 수 있어야 한다.
+- **조회가 적은 키에 크게 몰리고 DB 가 메모리보다 클 때** 켠다. 메모리 4GB 서버에 200만 건을 저장한 시험에서, 조회의 95%가 키의 5%에 몰리면 지속 처리량이 1,000에서 1,500건/s 로 늘었고 80%가 20%에 몰리면 늘지 않았다.
+- **프로세스 메모리는 `max_bytes` 의 약 2.5배가 더 든다.**
+- `ttl` 은 자주 읽는 키가 다시 읽히는 간격보다 훨씬 길게 둔다. 갱신·삭제·만료는 다음 조회에 바로 반영되므로 길게 두어도 옛 값이 나오지 않는다.
+- 적중률은 `/metrics` 의 `lipot_read_cache_hits_total`, `lipot_read_cache_misses_total` 로 확인한다.
+- lipot 을 거치지 않고 DB 파일을 고치면 캐시에 반영되지 않는다.
 
-## 부하 시험
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [lipot.example.yaml](./lipot.example.yaml) | 모든 설정 항목 |
+| [docs/operations.md](./docs/operations.md) | 설치(systemd, 컨테이너), 운영, 업그레이드, 문제 확인 |
+| [docs/backup.md](./docs/backup.md) | 백업과 복원 |
+| [CHANGELOG.md](./CHANGELOG.md) | 변경 이력 |
+
+## 개발
 
 ```sh
-LIPOT_LOAD_API_KEY=... lipot-load --url http://127.0.0.1:8080 --service svc \
+make check   # 빌드, vet, gofmt, 테스트
+make dist    # linux amd64, arm64 실행 파일
+```
+
+부하 생성기 `lipot-load` 가 함께 빌드된다. 시험용 서비스에서 실행한다. 만든 항목은 지우지 않는다.
+
+```sh
+LIPOT_LOAD_API_KEY=$API_KEY bin/lipot-load --url http://127.0.0.1:8080 --service svc \
   --keys 100000 --conns 100 --rate 500 --duration 60s --mix 70:20:10
 ```
-
-서비스 포트는 HTTP/1.1 과 TLS 없는 HTTP/2(h2c)를 모두 받는다. `lipot-load` 는 기본이 HTTP/1.1(연결 여러 개)이고 `--http2 true` 이면 HTTP/2 만 쓴다. HTTP/2 는 요청이 적은 수의 연결에 몰려 부하 생성기가 먼저 한계에 닿을 수 있다.
-
-`--rate` 를 0 으로 하면 응답을 받는 대로 보낸다. 시험용 서비스에서 실행한다. 만든 항목은 지우지 않는다.
