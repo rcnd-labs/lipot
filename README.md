@@ -148,6 +148,8 @@ LIPOT_LOAD_API_KEY=$API_KEY bin/lipot-load --url http://127.0.0.1:8080 --service
   --keys 100000 --conns 100 --rate 500 --duration 60s --mix 70:20:10
 ```
 
-## 라이선스
+## 기여와 보안, 라이선스
 
-[MIT](./LICENSE)
+- 기여 : [CONTRIBUTING.md](CONTRIBUTING.md) 를 참고해 주세요. 이슈와 PR 은 한국어와 영어 모두 괜찮습니다. 모든 참여자는 [행동 강령](CODE_OF_CONDUCT.md)을 따라 주세요.
+- 보안 : 취약점은 공개 이슈로 올리지 말고 [SECURITY.md](SECURITY.md) 의 비공개 신고를 이용해 주세요.
+- 라이선스 : [MIT](LICENSE)
