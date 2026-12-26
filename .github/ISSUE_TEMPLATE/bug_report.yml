@@ -1,0 +1,57 @@
+name: 버그 신고
+description: 동작이 문서나 기대와 다릅니다.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **보안 취약점은 여기에 올리지 마세요.** [비공개로 신고](https://github.com/rcnd-labs/lipot/security/advisories/new)해 주세요.
+        로그와 설정을 붙일 때는 API Key, Token, 저장한 값을 지워 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: 버전
+      description: "`lipot --version` 의 출력이나 커밋 해시"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: 구성 요소
+      options:
+        - 항목 API
+        - 인증 (Token, API Key)
+        - admin API, 지표
+        - 저장 (SQLite), 조회 캐시
+        - 설치·컨테이너·문서
+        - 잘 모르겠음
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 환경
+      description: 운영체제와 아키텍처, 사양(vCPU, 메모리, 디스크), 실행 방식(systemd, 컨테이너), 저장 항목 수를 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법
+      description: 처음부터 따라 할 수 있도록 순서대로 적어 주세요. `curl` 예시가 좋습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 동작
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 동작
+      description: 응답의 상태와 `code`, 관련 로그를 붙여 주세요.
+      render: shell
+    validations:
+      required: true

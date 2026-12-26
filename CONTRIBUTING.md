@@ -28,7 +28,7 @@ make fix-check  # go fix 로 고칠 부분이 있으면 실패한다
 ## 변경 절차
 
 1. 저장소를 fork 하고 `main` 에서 브랜치를 만듭니다. (예: `fix/만료-판정`, `feature/목록-필터`)
-2. 변경하고 `make check`, `make fix-check` 가 통과하는지 확인합니다. 동시 처리에 관한 변경은 `go test -race ./...` 도 실행합니다.
+2. 변경하고 `make check`, `make fix-check` 가 통과하는지 확인합니다. 동시 처리에 관한 변경은 `go test -race ./...` 도 실행합니다. PR 을 올리면 같은 검사가 CI 로 돌아갑니다.
 3. `main` 을 기준으로 PR 을 올립니다. 한 PR 에는 한 가지 목적만 담아 주세요.
 4. 리뷰 의견을 반영한 뒤 병합합니다.
 
