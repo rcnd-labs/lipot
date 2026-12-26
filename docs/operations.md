@@ -61,7 +61,7 @@ sudo install -m 0644 packaging/systemd/lipot.service /etc/systemd/system/
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now lipot
-curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/healthz
 journalctl -u lipot -f
 ```
 
@@ -77,7 +77,7 @@ docker build -t lipot .
 docker run -d --name lipot --restart unless-stopped \
   -v /etc/lipot:/etc/lipot:ro -v lipot-data:/var/lib/lipot \
   -p 8080:8080 -p 127.0.0.1:8081:8081 lipot
-curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS --retry 5 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz
 ```
 
 - 컨테이너에서는 `server.admin_listen` 을 `":8081"` 로 한다. `127.0.0.1` 로 두면 컨테이너 밖에서 접속할 수 없다. 대신 위처럼 호스트의 `127.0.0.1` 에만 게시한다.

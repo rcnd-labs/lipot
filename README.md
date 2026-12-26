@@ -90,7 +90,7 @@ sudo sed -i "s/<admin-key>/$ADMIN_KEY/; s/<service-key>/$SERVICE_KEY/" /etc/lipo
 sudo systemctl daemon-reload
 sudo systemctl enable --now lipot
 
-curl -fsS http://127.0.0.1:8080/healthz         # {"status":"ok",...}
+curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/healthz   # {"status":"ok",...}
 journalctl -u lipot -n 30                       # 로그 확인
 ```
 
