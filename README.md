@@ -46,7 +46,7 @@ Go 는 필요하지 않다. 배포판에 실행 파일이 들어 있다. 컨테�
 [Releases](https://github.com/rcnd-labs/lipot/releases) 에서 버전을 확인하고 서버의 CPU 에 맞는 압축 파일과 `SHA256SUMS` 를 받는다.
 
 ```sh
-VERSION=<릴리스 버전>        # 예: 0.6.0
+VERSION=0.6.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 BASE=https://github.com/rcnd-labs/lipot/releases/download/v$VERSION
 
