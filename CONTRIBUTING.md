@@ -19,11 +19,57 @@ make check      # 빌드, vet, gofmt, 테스트(의존 규칙 포함)
 make fix-check  # go fix 로 고칠 부분이 있으면 실패한다
 ```
 
-로컬에서 띄워 보는 방법은 [README 의 빠른 시작](README.md#빠른-시작)에 있습니다.
-
 - `go.mod` 를 직접 고치는 명령(`go get`, `go mod tidy`)은 `GOWORK=off` 를 붙여 실행해 주세요.
 - `go.mod` 에는 `replace` 를 두지 않습니다. `make check` 의 `no-replace` 검사가 실패시킵니다.
 - `rcnd-go` 을 함께 고칠 때는 커밋하지 않는 `go.local.mod` 에 `replace` 를 두고 `go build -modfile=go.local.mod ./...` 로 빌드합니다.
+
+### 로컬에서 실행해 보기
+
+```sh
+make build
+
+export API_KEY=$(openssl rand -hex 32)
+mkdir -p config && cat > config/app-local.yaml <<YAML
+app_id: lipot-local
+stage: local
+server: { listen: "127.0.0.1:8080" }
+store:
+  entry: { type: sqlite, sqlite: { path: ./data/lipot.db } }
+  token: { type: sqlite, sqlite: { path: ./data/lipot-token.db } }
+services:
+  - id: svc
+    api_keys: [ { key_id: svc-1, key: "$API_KEY" } ]
+YAML
+
+bin/lipot --configName app-local
+```
+
+다른 터미널에서 호출한다. (`API_KEY` 는 위에서 만든 값이다)
+
+```sh
+# Token 발급 : app_id 는 서버마다 다르게, instance_id 는 기동할 때마다 다르게 정한다
+TOKEN=$(curl -s -X POST http://127.0.0.1:8080/v1/auth/token -H "X-Api-Key: $API_KEY" \
+  -d '{"app_id":"my-app","instance_id":"run-1"}' | jq -r .token)
+AUTH="Authorization: Bearer $TOKEN"
+ENTRIES=http://127.0.0.1:8080/v1/services/svc/entries
+
+curl -i -X PUT $ENTRIES/config:a -H "$AUTH" -H 'X-Entry-Tags: env=dev' --data-binary 'hello'   # 생성
+curl -i $ENTRIES/config:a -H "$AUTH"                                                          # 조회
+curl -i -X PUT $ENTRIES/config:a -H "$AUTH" -H 'X-Entry-Version: 1' --data-binary 'world'     # 갱신
+curl -i "$ENTRIES?prefix=config:" -H "$AUTH"                                                  # 목록
+curl -i -X DELETE $ENTRIES/config:a -H "$AUTH"                                                # 삭제
+```
+
+### 부하 시험과 배포판
+
+부하 생성기 `lipot-load` 가 함께 빌드된다. 시험용 서비스에서 실행한다. 만든 항목은 지우지 않는다.
+
+```sh
+LIPOT_LOAD_API_KEY=$API_KEY bin/lipot-load --url http://127.0.0.1:8080 --service svc \
+  --keys 100000 --conns 100 --rate 500 --duration 60s --mix 70:20:10
+```
+
+배포판은 커밋하지 않은 변경이 없는 상태에서 `make dist VERSION=<버전>` 으로 만듭니다. `dist/` 에 linux amd64·arm64 압축 파일과 `SHA256SUMS` 가 생깁니다.
 
 ## 변경 절차
 

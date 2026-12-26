@@ -1,0 +1,20 @@
+# lipot 서버 설정 예시. /etc/lipot/app.yaml 로 복사하고 <...> 를 직접 만든 Key 로 바꾼다. (openssl rand -hex 32)
+# 모든 항목은 lipot.example.yaml 에 있다.
+app_id: lipot-prod-01          # 필수
+stage: prod                    # 필수
+console_log: true              # 표준 출력으로 로그를 남긴다
+log_base_path: ""              # 로그 파일을 만들지 않는다
+
+server:
+  listen: ":8080"              # 필수 : 서비스 포트
+  admin_listen: "127.0.0.1:8081"
+store:
+  entry: { type: sqlite, sqlite: { path: /var/lib/lipot/lipot.db } }
+  token: { type: sqlite, sqlite: { path: /var/lib/lipot/lipot-token.db } }
+admin:
+  api_keys:
+    - { key_id: admin-1, key: "<admin-key>" }
+services:
+  - id: svc
+    api_keys:
+      - { key_id: svc-1, key: "<service-key>" }

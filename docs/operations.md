@@ -45,46 +45,18 @@ services:
 
 ## 3. systemd 로 설치
 
+[Releases](https://github.com/rcnd-labs/lipot/releases) 의 배포판을 내려받아 검증하고 압축을 푼 디렉터리에서 진행한다. 내려받는 방법은 [README](../README.md#2-내려받기와-검증) 에 있다.
+
 ```sh
-# 실행 파일 (소스에서 빌드)
-make dist                                   # dist/linux_amd64, dist/linux_arm64
-sudo install -m 755 dist/linux_amd64/lipot /usr/local/bin/lipot
-
-# 실행 계정, 설정, 데이터 디렉토리
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin lipot
-sudo install -d -m 750 -o root -g lipot /etc/lipot
-sudo install -m 640 -o root -g lipot app.yaml /etc/lipot/app.yaml
-sudo install -d -m 700 -o lipot -g lipot /var/lib/lipot
+sudo useradd --system --home-dir /var/lib/lipot --shell /usr/sbin/nologin lipot
+sudo install -m 0755 bin/lipot bin/lipot-load /usr/local/bin/
+sudo install -d -m 0750 -o root -g lipot /etc/lipot
+sudo install -m 0640 -o root -g lipot packaging/config/app.yaml.example /etc/lipot/app.yaml
+sudo install -d -m 0700 -o lipot -g lipot /var/lib/lipot
+sudo install -m 0644 packaging/systemd/lipot.service /etc/systemd/system/
 ```
 
-`/etc/systemd/system/lipot.service`
-
-```ini
-[Unit]
-Description=lipot key-value server
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=lipot
-Group=lipot
-WorkingDirectory=/var/lib/lipot
-ExecStart=/usr/local/bin/lipot --configPath /etc/lipot
-Restart=on-failure
-RestartSec=2
-# SIGTERM 으로 정상 종료하면 종료 코드가 143 이다.
-SuccessExitStatus=143
-LimitNOFILE=65536
-UMask=0077
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/var/lib/lipot
-
-[Install]
-WantedBy=multi-user.target
-```
+`/etc/lipot/app.yaml` 의 `<admin-key>`, `<service-key>` 를 직접 만든 Key 로 바꾼 뒤 시작한다. **바꾸지 않으면 그 문자열이 그대로 Key 가 된다.**
 
 ```sh
 sudo systemctl daemon-reload
@@ -93,9 +65,14 @@ curl -fsS http://127.0.0.1:8080/healthz
 journalctl -u lipot -f
 ```
 
+서비스 파일([packaging/systemd/lipot.service](../packaging/systemd/lipot.service))은 `lipot` 계정으로 실행하고 `/var/lib/lipot` 만 쓰게 한다. `SIGTERM` 으로 정상 종료하면 종료 코드가 143 이므로 `SuccessExitStatus=143` 을 둔다.
+
 ## 4. 컨테이너로 설치
 
+컨테이너 이미지는 배포하지 않는다. 저장소를 clone 해 빌드한다.
+
 ```sh
+git clone https://github.com/rcnd-labs/lipot.git && cd lipot
 docker build -t lipot .
 docker run -d --name lipot --restart unless-stopped \
   -v /etc/lipot:/etc/lipot:ro -v lipot-data:/var/lib/lipot \
