@@ -1,0 +1,24 @@
+[Unit]
+Description=lipot key-value server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lipot
+Group=lipot
+WorkingDirectory=/var/lib/lipot
+ExecStart=/usr/local/bin/lipot --configPath /etc/lipot
+Restart=on-failure
+RestartSec=2
+# SIGTERM 으로 정상 종료하면 종료 코드가 143 이다.
+SuccessExitStatus=143
+LimitNOFILE=65536
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/lipot
+
+[Install]
+WantedBy=multi-user.target

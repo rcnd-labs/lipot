@@ -1,6 +1,11 @@
 # GCP 성능 측정
 
-`rcnd-dev-project` 의 `asia-northeast3` 에서 잰다. 만드는 것의 이름은 모두 `lipot-perf` 로 시작한다.
+자신의 GCP 프로젝트에서 잰다. 만드는 것의 이름은 모두 `lipot-perf` 로 시작한다. **비용이 발생한다.**
+
+```sh
+export PROJECT=<GCP 프로젝트 ID>   # 필수
+# 지역은 REGION, ZONE 으로 바꾼다 (기본 asia-northeast3, asia-northeast3-a)
+```
 
 ```sh
 perf/vm.sh create     # VM 2대와 서비스 계정 (확인을 받는다)

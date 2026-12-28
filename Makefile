@@ -37,10 +37,9 @@ check: no-replace build vet fmt-check test
 fix-check:
 	@out="$$(go fix -diff ./...)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
 
-# 배포 대상 실행 파일을 dist/ 에 만든다.
+# 배포판(linux amd64·arm64 압축 파일, SHA256SUMS)을 dist/ 에 만든다. : make dist VERSION=0.6.0
 dist:
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/linux_amd64/ ./cmd/...
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/linux_arm64/ ./cmd/...
+	@scripts/dist.sh
 
 clean:
 	rm -rf bin dist

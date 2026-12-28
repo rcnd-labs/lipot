@@ -1,7 +1,7 @@
 # perf 스크립트가 함께 쓰는 값. 이름은 모두 lipot-perf 로 시작한다.
 set -euo pipefail
 
-PROJECT=${PROJECT:-rcnd-dev-project}
+PROJECT=${PROJECT:?환경변수 PROJECT 에 GCP 프로젝트 ID 를 지정한다}
 REGION=${REGION:-asia-northeast3}
 ZONE=${ZONE:-asia-northeast3-a}
 SERVER_VM=${SERVER_VM:-lipot-perf-server}
