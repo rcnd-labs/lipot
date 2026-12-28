@@ -11,7 +11,7 @@ lipot 에 관심을 가져 주셔서 감사합니다. 버그 신고, 문서 수�
 
 ## 개발 환경
 
-Go 1.27 이상이 필요합니다. `rcnd-go` 은 `go.mod` 에 `require`(태그된 버전)로 있으므로 저장소만 clone 하면 바로 빌드됩니다. `Makefile` 이 `GOWORK=off` 로 상위 폴더의 `go.work` 를 무시합니다.
+Go 1.27 이상이 필요합니다. `rcnd-go` 은 `go.mod` 에 `require`(태그된 버전)로 있으므로 저장소만 clone 하면 바로 빌드됩니다. `Makefile` 이 `GOWORK=off` 로 상위 폴더의 `go.work` 가 있더라도 무시합니다.
 
 ```sh
 git clone https://github.com/rcnd-labs/lipot.git && cd lipot
@@ -19,8 +19,8 @@ make check      # 빌드, vet, gofmt, 테스트(의존 규칙 포함)
 make fix-check  # go fix 로 고칠 부분이 있으면 실패한다
 ```
 
-- `go.mod` 를 직접 고치는 명령(`go get`, `go mod tidy`)은 `GOWORK=off` 를 붙여 실행해 주세요.
-- `go.mod` 에는 `replace` 를 두지 않습니다. `make check` 의 `no-replace` 검사가 실패시킵니다.
+- go work 를 사용하는 환경이라면 `go.mod` 를 직접 고치는 명령(`go get`, `go mod tidy`)은 `GOWORK=off` 를 붙여 실행해 주세요.
+- 현재 `go.mod` 에는 `replace` 를 두지 않습니다. `make check` 의 `no-replace` 검사가 실패시킬 수 있습니다.
 - `rcnd-go` 을 함께 고칠 때는 커밋하지 않는 `go.local.mod` 에 `replace` 를 두고 `go build -modfile=go.local.mod ./...` 로 빌드합니다.
 
 ### 로컬에서 실행해 보기
@@ -86,7 +86,7 @@ LIPOT_LOAD_API_KEY=$API_KEY bin/lipot-load --url http://127.0.0.1:8080 --service
 - 로그와 오류 응답에 값, API Key, Token 원문을 넣지 않습니다.
 - 동작이 바뀌면 테스트를 추가하거나 고치고, 사용법이나 설정이 바뀌면 [README](README.md), [설정 예시](lipot.example.yaml), [설치와 운영](docs/operations.md), [변경 이력](CHANGELOG.md)도 함께 고쳐 주세요.
 - 키, 비밀번호 같은 비밀값을 커밋하지 않습니다. 로컬 설정은 `config/*-local.yaml` 에 둡니다.
-- `perf/` 의 GCP 시험은 비용이 발생합니다. 기여에 필요하지 않습니다.
+- `perf/` 의 GCP 시험은 비용이 발생할 수 있습니다. 참고해 주세요.
 
 ## 커밋과 PR 설명
 
