@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<rect width="1280" height="640" fill="#fbfbf9"/>
+<rect width="1280" height="12" fill="#e0772f"/>
+<g>
+<rect x="196" y="150" width="180" height="34" rx="17" fill="#e0772f"/>
+<circle cx="286" cy="138" r="17" fill="#1d2331"/>
+<path d="M150 210 H422 A18 18 0 0 1 440 228 V236 A18 18 0 0 1 422 254 H150 A18 18 0 0 1 132 236 V228 A18 18 0 0 1 150 210 Z" fill="#1d2331"/>
+<path d="M156 268 H416 V400 C416 462 372 498 312 498 H260 C200 498 156 462 156 400 Z" fill="#1d2331"/>
+<path d="M156 300 C104 300 104 372 156 372" fill="none" stroke="#1d2331" stroke-width="24" stroke-linecap="round"/>
+<path d="M416 300 C468 300 468 372 416 372" fill="none" stroke="#1d2331" stroke-width="24" stroke-linecap="round"/>
+<circle cx="208" cy="322" r="15" fill="#e0772f"/><rect x="240" y="311" width="112" height="22" rx="11" fill="#eef0f4"/>
+<circle cx="208" cy="372" r="15" fill="#e0772f"/><rect x="240" y="361" width="80" height="22" rx="11" fill="#eef0f4"/>
+<circle cx="208" cy="422" r="15" fill="#e0772f"/><rect x="240" y="411" width="100" height="22" rx="11" fill="#eef0f4"/>
+</g>
+<text x="536" y="218" font-family="Menlo, 'SF Mono', monospace" font-size="150" font-weight="700" fill="#1d2331" text-anchor="start" >lipot</text>
+<text x="540" y="302" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="45" font-weight="700" fill="#1d2331" text-anchor="start" >별도의 DB 서버 없이 운영하는</text>
+<text x="540" y="364" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="45" font-weight="700" fill="#1d2331" text-anchor="start" >경량 Key-Value 저장 서버</text>
+<text x="540" y="434" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="29" font-weight="400" fill="#5b6475" text-anchor="start" >HTTP API · TTL · 버전 관리</text>
+<rect x="540" y="482" width="76" height="48" rx="24" fill="#ffffff" stroke="#dde1e8" stroke-width="2"/>
+<text x="578.0" y="514" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="23" font-weight="400" fill="#1d2331" text-anchor="middle" >Go</text>
+<rect x="630" y="482" width="116" height="48" rx="24" fill="#ffffff" stroke="#dde1e8" stroke-width="2"/>
+<text x="688.0" y="514" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="23" font-weight="400" fill="#1d2331" text-anchor="middle" >SQLite</text>
+<rect x="760" y="482" width="146" height="48" rx="24" fill="#ffffff" stroke="#dde1e8" stroke-width="2"/>
+<text x="833.0" y="514" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="23" font-weight="400" fill="#1d2331" text-anchor="middle" >REST API</text>
+<rect x="920" y="482" width="86" height="48" rx="24" fill="#ffffff" stroke="#dde1e8" stroke-width="2"/>
+<text x="963.0" y="514" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="23" font-weight="400" fill="#1d2331" text-anchor="middle" >MIT</text>
+</svg>
