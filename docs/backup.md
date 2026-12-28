@@ -11,9 +11,10 @@ TTL 없이 저장한 항목이 있다면 Entry DB 의 백업이 필수이다.
 
 ## 백업 (서버를 멈추지 않음)
 
-`sqlite3` 명령의 `.backup` 을 쓴다.
+`sqlite3` 명령의 `.backup` 을 쓴다. DB 파일은 lipot 실행 계정만 읽을 수 있으므로 **아래의 백업·복원 명령은 root 권한으로 실행**한다. (`sudo -i`)
 
 ```sh
+install -d -m 700 /backup   # 백업을 둘 디렉토리를 먼저 만든다
 umask 077   # 백업 파일을 소유자만 읽게 만든다
 sqlite3 /var/lib/lipot/lipot.db ".backup '/backup/lipot-$(date +%Y%m%d-%H%M%S).db'"
 ```
