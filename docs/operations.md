@@ -45,7 +45,7 @@ services:
 
 ## 3. systemd 로 설치
 
-[Releases](https://github.com/rcnd-labs/lipot/releases) 의 배포판을 내려받아 검증하고 압축을 푼 디렉터리에서 진행한다. 내려받는 방법은 [README](../README.md#2-내려받기와-검증) 에 있다.
+[Releases](https://github.com/rcnd-labs/lipot/releases) 의 배포판을 내려받아 검증하고 압축을 푼 디렉터리에서 진행한다. 내려받는 방법은 [README](../README.md#2-다운로드와-검증) 에 있다.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/lipot --shell /usr/sbin/nologin lipot

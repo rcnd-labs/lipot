@@ -18,7 +18,7 @@ umask 077   # 백업 파일을 소유자만 읽게 만든다
 sqlite3 /var/lib/lipot/lipot.db ".backup '/backup/lipot-$(date +%Y%m%d-%H%M%S).db'"
 ```
 
-- **실행 중인 DB 파일을 `cp` 로 복사하지 금지.** 최근 쓰기는 `-wal` 파일에 있어, 복사본이 빠지거나 깨질 수 있음.
+- **실행 중인 DB 파일을 `cp` 로 복사 금지.** 최근 쓰기는 `-wal` 파일에 있어, 복사본이 빠지거나 깨질 수 있음.
 - 백업에는 백업을 마친 시점까지 반영된 내용이 담김. 그 뒤의 쓰기는 다음 백업에 담김.
 - 쓰기가 계속 많으면 `.backup` 이 처음부터 다시 읽어 오래 걸릴 수 있다. 그때는 `VACUUM INTO` 를 쓴다. (`sqlite3 lipot.db "VACUUM INTO '/backup/lipot.db'"`)
 - 백업에는 저장한 값이 암호화 없이 들어 있음. Token DB 를 백업하면 Token 원문도 들어 있으므로, 백업 파일의 권한과 보관 장소를 원본과 같게 관리해야 함.
@@ -32,7 +32,7 @@ sqlite3 /backup/lipot-....db 'PRAGMA integrity_check'   # ok
 ## 복원
 
 1. lipot 서비스 종료.
-2. 항목 DB 와 `-wal`, `-shm` 파일 삭제. (지우지 말고 다른 곳으로 옮기는 것을 추천)
+2. 항목 DB 와 `-wal`, `-shm` 파일을 다른 곳으로 옮김. (바로 삭제하지 않는 것을 추천)
 3. 백업 파일을 항목 DB 경로에 복사.
 4. 소유자를 lipot 실행 계정으로, 권한을 `0600` 으로 변경.
 5. lipot 을 시작하고 `/healthz` 와 항목 조회를 확인.

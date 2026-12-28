@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/rcnd-labs/lipot/actions/workflows/ci.yml/badge.svg)](https://github.com/rcnd-labs/lipot/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/rcnd-labs/lipot)](https://github.com/rcnd-labs/lipot/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[다운로드](https://github.com/rcnd-labs/lipot/releases) · [설치와 운영](docs/operations.md) · [API](#api) · [성능 및 제약사항](#성능-및-제약사항)
+[다운로드](https://github.com/rcnd-labs/lipot/releases) · [설치와 운영](docs/operations.md) · [API](#api-목록) · [성능 및 제약사항](#성능-및-제약사항)
 
 > 현재 v1.0 이전 상태입니다. 개발 중에 API설계와 설정은 일부 변경될 수 있습니다.
 
@@ -62,7 +62,7 @@ bin/lipot --version
 
 ### 3. 설치
 
-실행 파일, 설정 파일, systemd 서비스 파일을 설치 합니다,
+실행 파일, 설정 파일, systemd 서비스 파일을 설치합니다.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/lipot --shell /usr/sbin/nologin lipot
@@ -75,7 +75,7 @@ sudo install -m 0644 packaging/systemd/lipot.service /etc/systemd/system/
 
 ### 4. 보안 Key 설정
 
-openssl 을 통해 임의의 `Admin Key` 와 `Service Key` 를 만들어 app.yaml 문에 넣어 줍니다. **바꾸지 않으면 `<admin-key>` 같은 문자열이 그대로 Key 가 되므로 주의해주세요**
+openssl 을 통해 임의의 `Admin Key` 와 `Service Key` 를 만들어 app.yaml 파일에 넣어 줍니다. **바꾸지 않으면 `<admin-key>` 같은 문자열이 그대로 Key 가 되므로 주의해주세요**
 
 ```sh
 ADMIN_KEY=$(openssl rand -hex 32)
@@ -158,12 +158,12 @@ curl -i -X DELETE $ENTRIES/config:a -H "$AUTH"                                  
 read_cache:
   enabled: true
   ttl: 30m              # 캐시 기록을 보관하는 최대 시간
-  max_bytes: 67108864   # 캐기 정보 크기 상한 (64MiB)
+  max_bytes: 67108864   # 캐시 정보 크기 상한 (64MiB)
 ```
 
-- **적은 수의 Key에 대 많은 읽기 요청이 발생하는 경우, DB 가 메모리보다 클 때** 켜면 성능 향상을 기대해볼 수 있음. 참고로 메모리 4GB 서버에 200만 건을 저장한 시험에서, 조회의 95%가 키의 5%에 몰리면 지속 처리량이 1,000에서 1,500건/s 로 늘었고 80%가 20%에 몰리면 늘지 않았음.
+- **적은 수의 Key에 대해 많은 읽기 요청이 발생하는 경우, DB 가 메모리보다 클 때** 켜면 성능 향상을 기대해볼 수 있음. 참고로 메모리 4GB 서버에 200만 건을 저장한 시험에서, 조회의 95%가 키의 5%에 몰리면 지속 처리량이 1,000에서 1,500건/s 로 늘었고 80%가 20%에 몰리면 늘지 않았음.
 - **단 read cache 를 사용하는 경우 Go의 Heap 사용 특성에 따라 프로세스 메모리는 `max_bytes` 의 약 2.5배가 더 소비 될 수 있음**
-- `ttl` 은 조회 요청 빈도보다 훨씬 길게 두어야 효과 가 있음. 갱신·삭제·만료시에 Cache 를 갱신하므로 충분히 길게 설정해도 문제가 되지는 않음
+- `ttl` 은 같은 Key 가 다시 조회되는 간격보다 훨씬 길게 두어야 효과가 있음. 갱신·삭제·만료시에 Cache 를 갱신하므로 충분히 길게 설정해도 문제가 되지는 않음
 - 캐시 적중률은 `/metrics` 의 `lipot_read_cache_hits_total`, `lipot_read_cache_misses_total` 로 확인
 - lipot API 를 거치지 않고 DB 파일의 정보를 직접 수정한다면, 캐시에는 변경사항이 반영되지 않음.
 - read cache 사용 조건, `ttl`·`max_bytes` 설정은 [조회 캐시 설정·튜닝 가이드](./docs/cache-tuning.md) 를 참고
@@ -172,7 +172,7 @@ read_cache:
 
 ### 성능
 
-충분한 CPU, Memory, Disk OIPS 에서는 더 높은 성능이 나오지만, 제약된 리소스 에서 측정한 성능은 다음과 같습니다.
+충분한 CPU, Memory, Disk IOPS 에서는 더 높은 성능이 나오지만, 제약된 리소스 에서 측정한 성능은 다음과 같습니다.
 10분 동안 지속적으로 발생시킨 부하에서 **조회 p99 10ms, 쓰기 p99 30ms** 유지한 처리량 입니다.
 
 | VM Type (GCP)   | CPU, 메모리                 | 저장 항목 10만 건 | 저장 항목 100만 건 |
@@ -188,12 +188,12 @@ read_cache:
 	- 조회 80%·갱신 14%·생성 6%, 값 1B~32KB 분포, 조회의 80%가 키의 20%에 몰림, 동시 100 요청
 	- READ Cache 끔
 	- 조합마다 한 번씩 측정한 값
-- 처리량은 장비 유형과 디스크 성능의 영향이 크개 작용. 실제 사용할 환경에서 확인하여 성능을 가늠해봐야 함.
+- 처리량은 장비 유형과 디스크 성능의 영향이 크게 작용. 실제 사용할 환경에서 확인하여 성능을 가늠해봐야 함.
 - 자세한 측정 조건과 지연에 대한 기록 및, SQLite·PostgreSQL 비교, 디스크가 병목인 조건에 대한 자세한 정보는 [성능 시험 보고](./docs/performance.md) 문서를 참고
 
 ### 제약사항
 
-- **단일 노드** : 로컬 SQLite 를 사용하므로 같은 DB 를 여러 lipot 이 함께 사용할 수 없음. 여러 노드를 구성하여 대용량의 가용성을 확보해야 하는 경우에는 맞지 않음
+- **단일 노드** : 로컬 SQLite 를 사용하므로 같은 DB 를 여러 lipot 이 함께 사용할 수 없음. 여러 노드를 구성하여 가용성을 확보해야 하는 경우에는 맞지 않음
 - **Value 는 단순한 Bytes** : lipot 은 저장되는 Value 의 내용을 분석하지 않고, 부분 갱신 기능을 제공하지 않음. 
 - **암호화 없음** : DB 파일에 값과 Token 이, 설정 파일에 API Key 가 암호화 없이 그대로 저장됨
 - **TLS 없음** : 다른 장비에서 보안 접속을 하도록 구성하려면, TLS 를 처리하는 리버스 프록시 서버를 구성하고 그 뒤에 두도록 구성 해야 함

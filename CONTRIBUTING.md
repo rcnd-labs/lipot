@@ -20,7 +20,7 @@ make fix-check  # go fix 로 고칠 부분이 있으면 실패한다
 ```
 
 - go work 를 사용하는 환경이라면 `go.mod` 를 직접 고치는 명령(`go get`, `go mod tidy`)은 `GOWORK=off` 를 붙여 실행해 주세요.
-- 현재 `go.mod` 에는 `replace` 를 두지 않습니다. `make check` 의 `no-replace` 검사가 실패시킬 수 있습니다.
+- 현재 `go.mod` 에는 `replace` 를 두지 않습니다. `make check` 의 `no-replace` 검사가 실패시킵니다.
 - `rcnd-go` 을 함께 고칠 때는 커밋하지 않는 `go.local.mod` 에 `replace` 를 두고 `go build -modfile=go.local.mod ./...` 로 빌드합니다.
 
 ### 로컬에서 실행해 보기
